@@ -3,7 +3,7 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
-## [Unreleased]
+## [0.17.0] - 2026-12-16
 
 ### Added
 - `check-shift --ks-threshold X --mean-shift-threshold Y`: tune the
