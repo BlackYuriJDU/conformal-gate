@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.13.0] - 2026-12-16
+
+### Added
+- `weighted_conformal_quantile` primitive (part 1 of #6): weighted
+  split-conformal quantile with test-point mass at positive infinity,
+  validation of finite nonnegative calibration weights and a positive
+  finite test weight, exact reduction to the existing rank for equal
+  weights, and exact rational accumulation for nonuniform weights.
+  No gate format, CLI behavior, or guarantee changes yet.
+  Contributed in #19 (piyushh62).
+- 5 more tests (70 total): uniform-weight parity across n/alpha/scale,
+  weighted order and test mass, zero weights and ties, scale
+  invariance with large finite weights, invalid-input rejection.
+
 ## [0.12.0] - 2026-12-16
 
 ### Added
