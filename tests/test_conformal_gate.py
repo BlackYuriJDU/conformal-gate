@@ -674,6 +674,38 @@ class BatchDecideTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
 
+    def gate_text(self):
+        with open(self.gate_path, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_gate_from_stdin(self):
+        out = io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", io.StringIO(self.gate_text())):
+            with contextlib.redirect_stdout(out):
+                code = cli_main(["decide", "--gate", "-", "--score", "0.99"])
+        self.assertEqual(code, 0)
+        self.assertIn("emit", out.getvalue())
+
+    def test_gate_and_input_both_stdin_is_usage_error(self):
+        stdin = io.StringIO(self.gate_text())
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", stdin):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main(["decide", "--gate", "-", "--input", "-"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("cannot both read from stdin", err.getvalue())
+        # Detected before reading: stdin is untouched.
+        self.assertEqual(stdin.tell(), 0)
+
+    def test_gate_stdin_invalid_json_exit_one(self):
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", io.StringIO("not json")):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main(["decide", "--gate", "-", "--score", "0.99"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out.getvalue(), "")
+
 
 def skewed_label_records(n_a=950, n_b=50):
     # A is the easy majority (p=0.95, always right); B is the hard

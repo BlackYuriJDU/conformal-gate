@@ -441,6 +441,15 @@ class Gate:
 
     @classmethod
     def load(cls, path):
+        """Load a gate JSON file; ``path == "-"`` reads stdin instead.
+
+        Mirrors ``load_records("-")`` so a gate can be piped straight
+        into a decision: ``cat gate.json | conformal-gate decide
+        --gate - --score 0.97``. Invalid JSON fails exactly as a bad
+        gate file does.
+        """
+        if str(path) == "-":
+            return cls.from_dict(json.loads(sys.stdin.read()))
         with open(path, encoding="utf-8") as fh:
             return cls.from_dict(json.load(fh))
 

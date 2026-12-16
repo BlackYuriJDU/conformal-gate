@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.19.0] - 2026-12-16
+
+### Added
+- `--gate -` reads the gate JSON from stdin (`Gate.load("-")`),
+  mirroring records stdin, so a gate can be piped into
+  `decide` / `evaluate` / `check-shift` without a temp file.
+  `--gate -` together with `--input -` is a usage error (exit 1,
+  nothing on stdout) detected before stdin is read; invalid JSON on
+  stdin fails exactly as a bad gate file does. Closes #25.
+  3 more tests (88 total).
+
 ## [0.18.0] - 2026-12-16
 
 ### Added

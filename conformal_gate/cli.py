@@ -50,7 +50,7 @@ def main(argv=None):
         "decide",
         help="emit or abstain on one record, or a batch file (exit 0 emit, 2 abstain)",
     )
-    p.add_argument("--gate", required=True)
+    p.add_argument("--gate", required=True, help="gate JSON file (or - for stdin)")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--score", type=float, help="P(answer is correct), score mode")
     group.add_argument("--probs", help='JSON object of label -> probability, probs mode')
@@ -64,7 +64,7 @@ def main(argv=None):
     p.add_argument("--json", action="store_true", help="single-record mode only; batch output is always JSONL")
 
     p = sub.add_parser("evaluate", help="empirical coverage / emit / selective error on labelled records")
-    p.add_argument("--gate", required=True)
+    p.add_argument("--gate", required=True, help="gate JSON file (or - for stdin)")
     p.add_argument("--input", required=True)
     p.add_argument("--min-coverage", type=float, help="exit 2 if empirical coverage is below this")
     p.add_argument(
@@ -83,7 +83,7 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("check-shift", help="warn if live scores drifted from calibration (exit 2 on warning)")
-    p.add_argument("--gate", required=True)
+    p.add_argument("--gate", required=True, help="gate JSON file (or - for stdin)")
     p.add_argument("--input", required=True, help="JSONL/JSON/CSV unlabelled live records")
     p.add_argument(
         "--ks-threshold",
@@ -152,6 +152,11 @@ def main(argv=None):
                         f"{selective}        {row['marginal_emitted_error']:.3f}"
                     )
             return 0
+        if args.gate == "-" and getattr(args, "input", None) == "-":
+            # Both cannot read stdin; fail before consuming any of it
+            # rather than letting the second read see an empty stream
+            # and report a misleading empty-input error.
+            raise ValueError("--gate - and --input - cannot both read from stdin")
         gate = Gate.load(args.gate)
         if args.command == "decide":
             if args.weight is not None and (args.input is not None or not gate.weighted):
