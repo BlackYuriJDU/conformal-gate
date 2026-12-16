@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Added
+- `check-shift --ks-threshold X --mean-shift-threshold Y`: tune the
+  drift warning from the CLI instead of dropping to the library.
+  Omitting both keeps the defaults (0.2 / 0.15) and today's output
+  and exit codes. Each threshold must be in [0, 1]; nan/inf or
+  out-of-range values are a usage error (exit 1, flag named on
+  stderr, nothing on stdout), mirroring the `evaluate` thresholds.
+  Closes #23.
+
 ## [0.16.0] - 2026-12-16
 
 ### Fixed
