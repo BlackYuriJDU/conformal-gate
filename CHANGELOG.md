@@ -3,6 +3,22 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.18.0] - 2026-12-16
+
+### Added
+- `sweep --weighted` / `sweep_alphas(..., weighted=True)`: the
+  risk/coverage curve for weighted (covariate-shift) gates, which
+  previously had no way to choose alpha under shift short of
+  hand-rolling it. Calibration and held-out records must both carry
+  `weight`; `--input` is required (in-sample weighted rows are not
+  coverage evidence and are refused, mirroring `calibrate`).
+  Weighted rows report `tau: null`, `always_abstains: null`, and
+  `weighted: true` — the threshold depends on each test point's
+  weight, so no fixed value is printed. Unweighted rows gain
+  `weighted: false`. `--weighted --class-conditional` fails clearly
+  (weighted Mondrian is not implemented). Equal weights reproduce
+  the unweighted curve exactly. Closes #21. 4 more tests (85 total).
+
 ## [0.17.0] - 2026-12-16
 
 ### Added

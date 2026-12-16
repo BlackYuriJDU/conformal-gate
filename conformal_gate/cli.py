@@ -108,6 +108,12 @@ def main(argv=None):
         action="store_true",
         help="sweep Mondrian (per-label) gates instead of marginal ones (probs mode only)",
     )
+    p.add_argument(
+        "--weighted",
+        action="store_true",
+        help="sweep weighted (covariate-shift) gates; calibration and --input "
+        "records must carry weight, and --input is required",
+    )
     p.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
@@ -130,6 +136,7 @@ def main(argv=None):
                 load_records(args.input) if args.input else None,
                 alphas=alphas if alphas is not None else DEFAULT_SWEEP_ALPHAS,
                 class_conditional=args.class_conditional,
+                weighted=args.weighted,
             )
             if args.json:
                 print(json.dumps(rows, indent=2, sort_keys=True))

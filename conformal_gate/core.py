@@ -547,7 +547,12 @@ DEFAULT_SWEEP_ALPHAS = (0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3)
 
 
 def sweep_alphas(
-    calibration_records, evaluation_records=None, alphas=DEFAULT_SWEEP_ALPHAS, class_conditional=False
+    calibration_records,
+    evaluation_records=None,
+    alphas=DEFAULT_SWEEP_ALPHAS,
+    class_conditional=False,
+    *,
+    weighted=False,
 ):
     """Risk/coverage curve over alpha, for choosing alpha before shipping.
 
@@ -560,24 +565,48 @@ def sweep_alphas(
     would have cost in abstentions and bought in emitted-error terms on
     the evaluation set. Prediction sets shrink (nested) as alpha grows,
     so empirical coverage is non-increasing along the sweep.
+
+    With ``weighted=True`` each gate is a weighted (covariate-shift)
+    gate: calibration and evaluation records must both carry ``weight``
+    (the target/source likelihood ratio), and held-out evaluation
+    records are required — in-sample weighted rows would not be
+    coverage evidence, mirroring ``calibrate``. There is no single
+    tau for a weighted gate (the threshold depends on each test
+    point's weight), so weighted rows report ``tau`` and
+    ``always_abstains`` as ``None`` with ``weighted: True``.
     """
     calibration_records = list(calibration_records)
+    if weighted and class_conditional:
+        raise ValueError("weighted calibration is marginal only")
     in_sample = evaluation_records is None
+    if weighted and in_sample:
+        raise ValueError(
+            "weighted sweep requires held-out evaluation records "
+            "(in-sample weighted rows are not coverage evidence)"
+        )
     evaluation_records = calibration_records if in_sample else list(evaluation_records)
     if not evaluation_records:
         raise ValueError("evaluation set is empty")
+    if weighted and any("weight" not in record for record in evaluation_records):
+        raise ValueError("weighted sweep requires a weight on every evaluation record")
     alphas = sorted({float(a) for a in alphas})
     if not alphas:
         raise ValueError("alphas must be non-empty")
     rows = []
     for alpha in alphas:
-        gate = calibrate(calibration_records, alpha=alpha, class_conditional=class_conditional)
+        gate = calibrate(
+            calibration_records,
+            alpha=alpha,
+            class_conditional=class_conditional,
+            weighted=weighted,
+        )
         stats = gate.evaluate(evaluation_records)
         rows.append(
             {
                 "alpha": alpha,
-                "tau": None if math.isinf(gate.qhat) else round(gate.tau, 6),
-                "always_abstains": math.isinf(gate.qhat),
+                "tau": None if weighted or math.isinf(gate.qhat) else round(gate.tau, 6),
+                "always_abstains": None if weighted else math.isinf(gate.qhat),
+                "weighted": weighted,
                 "coverage": stats["coverage"],
                 "emit_rate": stats["emit_rate"],
                 "abstain_rate": stats["abstain_rate"],

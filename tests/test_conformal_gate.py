@@ -434,6 +434,47 @@ class SweepTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sweep_alphas(self.cal, self.held, alphas=[])
 
+    def test_weighted_equal_weights_reproduce_unweighted_curve(self):
+        cal = [dict(r, weight=1) for r in self.cal]
+        held = [dict(r, weight=1) for r in self.held]
+        plain = sweep_alphas(self.cal, self.held, alphas=[0.05, 0.1, 0.2])
+        weighted = sweep_alphas(cal, held, alphas=[0.05, 0.1, 0.2], weighted=True)
+        for p, w in zip(plain, weighted):
+            self.assertEqual(w["coverage"], p["coverage"])
+            self.assertEqual(w["emit_rate"], p["emit_rate"])
+            self.assertEqual(w["selective_error"], p["selective_error"])
+            # No single tau exists for a weighted gate; never fake one.
+            self.assertIsNone(w["tau"])
+            self.assertIsNone(w["always_abstains"])
+            self.assertTrue(w["weighted"])
+            self.assertFalse(p["weighted"])
+
+    def test_weighted_shift_moves_curve_toward_hard_examples(self):
+        # One hard calibration record in a hundred: unweighted alpha=0.1
+        # ignores it (tau=0.99, held-out 0.9 abstains uncovered); giving
+        # it the target-distribution weight it represents pulls the
+        # threshold down to it, so the same held-out record emits.
+        cal = [{"score": 0.99, "correct": True, "weight": 1}] * 99 + [
+            {"score": 0.5, "correct": True, "weight": 1000}
+        ]
+        held = [{"score": 0.9, "correct": True, "weight": 1}] * 10
+        plain = sweep_alphas(cal, held, alphas=[0.1])[0]
+        weighted = sweep_alphas(cal, held, alphas=[0.1], weighted=True)[0]
+        self.assertEqual((plain["coverage"], plain["emit_rate"]), (0.0, 0.0))
+        self.assertEqual((weighted["coverage"], weighted["emit_rate"]), (1.0, 1.0))
+
+    def test_weighted_sweep_rejections(self):
+        cal = [dict(r, weight=1) for r in self.cal]
+        held = [dict(r, weight=1) for r in self.held]
+        with self.assertRaisesRegex(ValueError, "held-out"):
+            sweep_alphas(cal, weighted=True)  # in-sample weighted is not evidence
+        with self.assertRaisesRegex(ValueError, "weight on every evaluation"):
+            sweep_alphas(cal, self.held, weighted=True)
+        with self.assertRaisesRegex(ValueError, "weight on every record"):
+            sweep_alphas(self.cal, held, weighted=True)
+        with self.assertRaisesRegex(ValueError, "marginal only"):
+            sweep_alphas(cal, held, weighted=True, class_conditional=True)
+
     def test_cli_sweep_exit_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             cal = os.path.join(tmp, "cal.jsonl")
@@ -446,6 +487,31 @@ class SweepTests(unittest.TestCase):
                 cli_main(["sweep", "--calibration", cal, "--input", held, "--alphas", "0.05,0.1"]), 0
             )
             self.assertEqual(cli_main(["sweep", "--calibration", cal, "--json"]), 0)
+
+    def test_cli_weighted_sweep(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cal = os.path.join(tmp, "cal.jsonl")
+            held = os.path.join(tmp, "held.jsonl")
+            for path, records in ((cal, self.cal), (held, self.held)):
+                with open(path, "w", encoding="utf-8") as fh:
+                    for record in records:
+                        fh.write(json.dumps(dict(record, weight=1)) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli_main(
+                    ["sweep", "--calibration", cal, "--input", held,
+                     "--weighted", "--alphas", "0.1", "--json"]
+                )
+            self.assertEqual(code, 0)
+            rows = json.loads(out.getvalue())
+            self.assertTrue(rows[0]["weighted"])
+            self.assertIsNone(rows[0]["tau"])
+            # Weighted without held-out input is a usage error, no stdout rows.
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = cli_main(["sweep", "--calibration", cal, "--weighted"])
+            self.assertEqual(code, 1)
+            self.assertEqual(out.getvalue(), "")
 
 
 class CsvTests(unittest.TestCase):

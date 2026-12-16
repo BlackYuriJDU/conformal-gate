@@ -39,7 +39,18 @@ remain readable. No fixed tau or in-sample weighted metrics are reported.
 ```bash
 conformal-gate calibrate weighted.jsonl --weighted --alpha 0.1 --out gate.json
 conformal-gate decide --gate gate.json --score 0.9 --weight 2
+conformal-gate sweep --calibration weighted.jsonl --input heldout.jsonl --weighted
 ```
+
+`sweep --weighted` draws the same risk/coverage curve for weighted
+gates, under the same likelihood-ratio assumptions above. Calibration
+and held-out records must both carry `weight`, and `--input` is
+required: in-sample weighted rows are not coverage evidence, so they
+are refused rather than flagged. Weighted rows report `tau: null`
+with `weighted: true` — the threshold depends on each test point's
+weight, so there is no single tau to print. `--weighted` cannot be
+combined with `--class-conditional` (weighted Mondrian is not
+implemented).
 
 ## Demo (simulated judge, labelled)
 
@@ -244,14 +255,15 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-81 deterministic tests, stdlib only: quantile rank math (including the
+85 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
 and not firing, gate JSON round-trip (including pre-Mondrian
 `conformal-gate/1` gates), Mondrian per-label calibration fixing a
-deliberately under-covered label, alpha-sweep monotonicity and
-in-sample flagging, CSV loading in both modes with line-numbered
+deliberately under-covered label, alpha-sweep monotonicity,
+in-sample flagging and weighted-sweep equivalence/shift/rejections,
+CSV loading in both modes with line-numbered
 malformed-row errors, batch decide + stdin piping, CLI exit codes,
 demo smoke test.
 CI runs Python 3.10-3.13 plus the demo.
