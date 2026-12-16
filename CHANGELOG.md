@@ -3,6 +3,24 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.14.0] - 2026-12-16
+
+### Added
+- Weighted conformal calibration, opt-in (part 2 of #6):
+  `calibrate --weighted` with per-record calibration weights and a
+  required positive test-point likelihood ratio (`decide --weight`
+  or per-record `weight`), new `conformal-gate/3` format with /1 and
+  /2 gates still readable, CSV/JSONL weight support, and a seeded
+  shift simulation in `examples/`. Marginal only; assumptions
+  (known density ratios, covered support, unchanged Y|X) stated in
+  the README. No fixed tau and no in-sample weighted metrics are
+  reported. Contributed in #20 (piyushh62).
+- Simulation verified locally: weighted coverage 0.936 (SE 0.004)
+  vs unweighted 0.281 (SE 0.008) at alpha=0.1, seed 7, 3000 trials.
+- 3 more tests (73 total): format round-trips incl. legacy, equal
+  weights reduce to the unweighted threshold, zero/missing weight
+  handling, weighted CSV CLI path.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added
