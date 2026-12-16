@@ -85,6 +85,18 @@ def main(argv=None):
     p = sub.add_parser("check-shift", help="warn if live scores drifted from calibration (exit 2 on warning)")
     p.add_argument("--gate", required=True)
     p.add_argument("--input", required=True, help="JSONL/JSON/CSV unlabelled live records")
+    p.add_argument(
+        "--ks-threshold",
+        type=float,
+        default=0.2,
+        help="warn if the KS statistic exceeds this (default: %(default)s)",
+    )
+    p.add_argument(
+        "--mean-shift-threshold",
+        type=float,
+        default=0.15,
+        help="warn if the mean score shift exceeds this (default: %(default)s)",
+    )
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("sweep", help="risk/coverage curve over alpha, for choosing alpha")
@@ -203,7 +215,20 @@ def main(argv=None):
                 print(f"FAIL: {failure}", file=sys.stderr)
             return 2 if failures else 0
         if args.command == "check-shift":
-            result = gate.check_shift(load_records(args.input))
+            # Validate before any output, mirroring evaluate: nan would
+            # otherwise never warn (ks > nan is False), and a value
+            # outside [0, 1] is a typo that always or never warns.
+            for flag, value in (
+                ("--ks-threshold", args.ks_threshold),
+                ("--mean-shift-threshold", args.mean_shift_threshold),
+            ):
+                if not 0.0 <= value <= 1.0:
+                    raise ValueError(f"{flag} must be in [0, 1], got {value}")
+            result = gate.check_shift(
+                load_records(args.input),
+                ks_threshold=args.ks_threshold,
+                mean_shift_threshold=args.mean_shift_threshold,
+            )
             _print(result, args.json)
             return 2 if result["warning"] else 0
     except (ValueError, OSError, json.JSONDecodeError) as exc:

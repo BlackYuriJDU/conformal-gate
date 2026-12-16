@@ -157,6 +157,51 @@ class ShiftTests(unittest.TestCase):
         self.assertTrue(result["warning"])
 
 
+class CheckShiftThresholdCliTests(unittest.TestCase):
+    def run_check_shift(self, records, *flags):
+        with tempfile.TemporaryDirectory() as tmp:
+            gate_path = os.path.join(tmp, "gate.json")
+            input_path = os.path.join(tmp, "live.jsonl")
+            calibrate(simulated_judge_records(400, seed=7), alpha=0.1).save(gate_path)
+            with open(input_path, "w") as fh:
+                for record in records:
+                    fh.write(json.dumps(record) + "\n")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main(
+                    ["check-shift", "--gate", gate_path, "--input", input_path, "--json", *flags]
+                )
+            return code, out.getvalue(), err.getvalue()
+
+    def test_looser_thresholds_suppress_default_warning(self):
+        shifted = simulated_judge_records(300, seed=42, a=2.0, b=5.0)
+        code, out, _ = self.run_check_shift(shifted)
+        self.assertEqual(code, 2)
+        payload = json.loads(out)
+        self.assertTrue(payload["warning"])
+        self.assertEqual(payload["ks_threshold"], 0.2)
+        self.assertEqual(payload["mean_shift_threshold"], 0.15)
+
+        code, out, _ = self.run_check_shift(
+            shifted, "--ks-threshold", "1", "--mean-shift-threshold", "1"
+        )
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertFalse(payload["warning"])
+        self.assertEqual(payload["ks_threshold"], 1.0)
+        self.assertEqual(payload["mean_shift_threshold"], 1.0)
+
+    def test_invalid_thresholds_are_usage_errors(self):
+        records = simulated_judge_records(50, seed=42)
+        for flag in ("--ks-threshold", "--mean-shift-threshold"):
+            for bad in ("-0.1", "1.1", "nan", "inf", "-inf"):
+                with self.subTest(flag=flag, bad=bad):
+                    code, out, err = self.run_check_shift(records, f"{flag}={bad}")
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "")
+                    self.assertIn(flag, err)
+
+
 class PersistenceAndCliTests(unittest.TestCase):
     def test_gate_json_round_trip(self):
         gate = calibrate(simulated_judge_records(100, seed=3), alpha=0.1)
