@@ -74,6 +74,12 @@ def main(argv=None):
         "(marginal coverage can hide an under-covered label)",
     )
     p.add_argument("--max-selective-error", type=float, help="exit 2 if selective error exceeds this or no records emit")
+    p.add_argument(
+        "--min-emit-rate",
+        type=float,
+        help="exit 2 if emit rate is below this (a gate that abstains on "
+        "nearly everything can pass coverage while being useless)",
+    )
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("check-shift", help="warn if live scores drifted from calibration (exit 2 on warning)")
@@ -157,6 +163,8 @@ def main(argv=None):
             _print(decision, args.json)
             return 0 if decision["decision"] == "emit" else 2
         if args.command == "evaluate":
+            if args.min_emit_rate is not None and not 0.0 <= args.min_emit_rate <= 1.0:
+                raise ValueError(f"--min-emit-rate must be in [0, 1], got {args.min_emit_rate}")
             stats = gate.evaluate(load_records(args.input))
             _print(stats, args.json)
             # Report every failed gate, not just the first: a CI log
@@ -180,6 +188,8 @@ def main(argv=None):
                     failures.append(
                         f"selective_error {stats['selective_error']} > {args.max_selective_error}"
                     )
+            if args.min_emit_rate is not None and stats["emit_rate"] < args.min_emit_rate:
+                failures.append(f"emit_rate {stats['emit_rate']} < {args.min_emit_rate}")
             for failure in failures:
                 print(f"FAIL: {failure}", file=sys.stderr)
             return 2 if failures else 0

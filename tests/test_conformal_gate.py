@@ -279,6 +279,53 @@ class SelectiveErrorGateTests(unittest.TestCase):
             "FAIL: selective_error undefined (0 emitted of 2)", err
         )
 
+class EmitRateGateTests(unittest.TestCase):
+    def evaluate(self, *flags):
+        with tempfile.TemporaryDirectory() as tmp:
+            gate_path = os.path.join(tmp, "gate.json")
+            input_path = os.path.join(tmp, "heldout.json")
+            calibrate(score_records([(0.9, True)] * 20)).save(gate_path)
+            with open(input_path, "w", encoding="utf-8") as fh:
+                json.dump(score_records([(0.99, True), (0.5, False)]), fh)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main([
+                    "evaluate", "--gate", gate_path,
+                    "--input", input_path, "--json", *flags,
+                ])
+            return code, out.getvalue(), err.getvalue()
+
+    def test_passes_at_and_above_threshold(self):
+        for rate in ("0.5", "0.4", "0"):
+            with self.subTest(rate=rate):
+                code, out, err = self.evaluate("--min-emit-rate", rate)
+                self.assertEqual(code, 0)
+                self.assertEqual(json.loads(out)["emit_rate"], 0.5)
+                self.assertEqual(err, "")
+
+    def test_fails_below_threshold(self):
+        code, out, err = self.evaluate("--min-emit-rate", "0.6")
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out)["emit_rate"], 0.5)
+        self.assertIn("FAIL: emit_rate 0.5 < 0.6", err)
+
+    def test_combined_failures_reported_together(self):
+        code, out, err = self.evaluate(
+            "--min-coverage", "0.9", "--min-emit-rate", "0.6"
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("FAIL: coverage", err)
+        self.assertIn("FAIL: emit_rate 0.5 < 0.6", err)
+
+    def test_invalid_rate_is_usage_error(self):
+        for rate in ("-0.1", "1.1", "nan", "inf"):
+            with self.subTest(rate=rate):
+                code, out, err = self.evaluate("--min-emit-rate", rate)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("--min-emit-rate must be in [0, 1]", err)
+
+
 class SweepTests(unittest.TestCase):
     def setUp(self):
         self.cal = simulated_judge_records(400, seed=11)

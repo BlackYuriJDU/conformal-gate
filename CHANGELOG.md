@@ -3,6 +3,15 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.15.0] - 2026-12-16
+
+### Added
+- `evaluate --min-emit-rate RATE`: exit 2 with a
+  `FAIL: emit_rate X < RATE` line when the emit rate is below RATE,
+  reported alongside any other gate failures. RATE outside [0, 1]
+  (including nan/inf) is a usage error (exit 1, nothing on stdout).
+  Closes #18. 4 more tests (77 total).
+
 ## [0.14.0] - 2026-12-16
 
 ### Added
