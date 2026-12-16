@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.16.0] - 2026-12-16
+
+### Fixed
+- `evaluate` now validates `--min-coverage`,
+  `--min-per-label-coverage`, and `--max-selective-error` in [0, 1]
+  before printing stats, mirroring `--min-emit-rate`. Previously
+  `--min-coverage nan` passed CI silently (`coverage < nan` is
+  False); nan/inf and out-of-range values are now a usage error
+  (exit 1, flag named on stderr, nothing on stdout). Valid
+  thresholds, including boundaries 0 and 1, behave exactly as
+  before. Closes #22. 2 more tests (79 total).
+
 ## [0.15.0] - 2026-12-16
 
 ### Added

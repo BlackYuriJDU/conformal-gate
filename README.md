@@ -130,7 +130,9 @@ conformal-gate evaluate --gate gate.json --input heldout.jsonl \
     --min-coverage 0.88 --min-per-label-coverage 0.8 \
     --max-selective-error 0.15 --min-emit-rate 0.5
 # CI gate, exit 2 on failures, including undefined selective error;
-# --min-emit-rate catches a gate that passes by abstaining on nearly everything
+# --min-emit-rate catches a gate that passes by abstaining on nearly everything.
+# Every evaluate threshold must be in [0, 1]: nan/inf or out-of-range is a
+# usage error (exit 1, nothing on stdout), never a silent pass
 conformal-gate check-shift --gate gate.json --input live.jsonl  # exit 2 on drift warning
 conformal-gate sweep --calibration calibration.jsonl --input heldout.jsonl
 ```

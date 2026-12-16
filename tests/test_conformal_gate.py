@@ -325,6 +325,37 @@ class EmitRateGateTests(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn("--min-emit-rate must be in [0, 1]", err)
 
+    def test_invalid_thresholds_are_usage_errors(self):
+        # nan is the dangerous case: coverage < nan is False, so an
+        # unvalidated --min-coverage nan would pass CI silently.
+        for flag in (
+            "--min-coverage",
+            "--min-per-label-coverage",
+            "--max-selective-error",
+        ):
+            for rate in ("-0.1", "1.1", "nan", "inf"):
+                with self.subTest(flag=flag, rate=rate):
+                    code, out, err = self.evaluate(flag, rate)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "")
+                    self.assertIn(f"{flag} must be in [0, 1]", err)
+
+    def test_threshold_boundaries_accepted(self):
+        for flag in (
+            "--min-coverage",
+            "--min-per-label-coverage",
+            "--max-selective-error",
+            "--min-emit-rate",
+        ):
+            for rate in ("0", "1"):
+                with self.subTest(flag=flag, rate=rate):
+                    code, out, err = self.evaluate(flag, rate)
+                    # Accepted: pass (0) or gate failure (2), never a
+                    # usage error, and stats still print.
+                    self.assertIn(code, (0, 2))
+                    self.assertIn("coverage", json.loads(out))
+                    self.assertNotIn("must be in [0, 1]", err)
+
 
 class SweepTests(unittest.TestCase):
     def setUp(self):

@@ -163,8 +163,17 @@ def main(argv=None):
             _print(decision, args.json)
             return 0 if decision["decision"] == "emit" else 2
         if args.command == "evaluate":
-            if args.min_emit_rate is not None and not 0.0 <= args.min_emit_rate <= 1.0:
-                raise ValueError(f"--min-emit-rate must be in [0, 1], got {args.min_emit_rate}")
+            # Validate every threshold before printing stats: nan would
+            # otherwise pass silently (coverage < nan is False), and a
+            # value outside [0, 1] is a typo that always or never fails.
+            for flag, value in (
+                ("--min-coverage", args.min_coverage),
+                ("--min-per-label-coverage", args.min_per_label_coverage),
+                ("--max-selective-error", args.max_selective_error),
+                ("--min-emit-rate", args.min_emit_rate),
+            ):
+                if value is not None and not 0.0 <= value <= 1.0:
+                    raise ValueError(f"{flag} must be in [0, 1], got {value}")
             stats = gate.evaluate(load_records(args.input))
             _print(stats, args.json)
             # Report every failed gate, not just the first: a CI log
