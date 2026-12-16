@@ -108,6 +108,55 @@ def conformal_quantile(nonconformity, alpha):
     return scores[rank - 1]
 
 
+def weighted_conformal_quantile(nonconformity, weights, alpha, test_weight):
+    """Weighted split-conformal quantile with test mass at positive infinity.
+
+    Weights are known target/source covariate density ratios on a common
+    scale. The test ratio must be positive. This primitive does not itself
+    establish that the supplied ratios or covariate-shift assumptions hold.
+    """
+    if not 0.0 < alpha < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    scores = list(nonconformity)
+    weights = list(weights)
+    if not scores or len(scores) != len(weights):
+        raise ValueError("scores and weights must be nonempty and have equal length")
+
+    def finite_number(value):
+        return (not isinstance(value, bool)
+                and isinstance(value, (int, float))
+                and math.isfinite(value))
+
+    if any(not finite_number(s) or not 0 <= s <= 1 for s in scores):
+        raise ValueError("nonconformity scores must be finite and in [0, 1]")
+    if any(not finite_number(w) or w < 0 for w in weights):
+        raise ValueError("calibration weights must be finite and nonnegative")
+    if not finite_number(test_weight) or test_weight <= 0:
+        raise ValueError("test weight must be finite and positive")
+    if not any(weights):
+        raise ValueError("total calibration weight must be positive")
+
+    # Match the existing finite-sample rank exactly in the uniform case,
+    # including its floating-point rounding at integer rank boundaries.
+    if all(w == test_weight for w in weights):
+        return conformal_quantile(scores, alpha)
+
+    # Use exact rational arithmetic on the supplied numeric values: avoid
+    # overflow of finite weights and avoid rounding a near-boundary CDF
+    # upward, which could select a threshold smaller than the required one.
+    from fractions import Fraction
+
+    pairs = sorted((s, Fraction(w)) for s, w in zip(scores, weights) if w > 0)
+    total = sum(w for _, w in pairs) + Fraction(test_weight)
+    target = (1 - Fraction(alpha)) * total
+    cumulative = Fraction(0)
+    for score, weight in pairs:
+        cumulative += weight
+        if cumulative >= target:
+            return score
+    return math.inf
+
+
 def _quantiles(values, points=101):
     ordered = sorted(values)
     out = []
