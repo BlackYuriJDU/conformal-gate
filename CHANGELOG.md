@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.12.0] - 2026-12-16
+
+### Added
+- `demo --alpha/--seed/--n` vary the simulated demo (held-out split
+  uses seed + 1, `n` records per split); defaults unchanged, invalid
+  alpha/n rejected, zero-emission selective error prints `n/a` in
+  text mode. Contributed in #17 (AndresBarriosProgramacion26),
+  closing #16.
+- 3 more tests (65 total): custom parameters with metric parity and
+  reproducibility, zero-emission demo, invalid parameter rejection.
+  README test count corrected 60 -> 65.
+
 ## [0.11.0] - 2026-12-16
 
 ### Added
