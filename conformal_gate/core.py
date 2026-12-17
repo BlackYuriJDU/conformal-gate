@@ -237,6 +237,17 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
     for key in rate_keys:
         if key in stats:
             check_rate("", key, stats[key])
+    # evaluate() writes emit_rate/abstain_rate as complementary
+    # fractions rounded to 6 decimals, so they sum to 1 within
+    # rounding slack; anything wider is a hand-edit.
+    if "emit_rate" in stats and "abstain_rate" in stats:
+        total = stats["emit_rate"] + stats["abstain_rate"]
+        if abs(total - 1.0) > 2e-6:
+            raise ValueError(
+                "gate field 'calibration_stats' 'emit_rate' + "
+                "'abstain_rate' must sum to 1, got "
+                f"{stats['emit_rate']!r} + {stats['abstain_rate']!r}"
+            )
     if "selective_error" in stats:
         check_rate("", "selective_error", stats["selective_error"], nullable=True)
     if "mean_prediction_set_size" in stats:

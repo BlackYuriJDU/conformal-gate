@@ -3,6 +3,16 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.23] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects `calibration_stats` whose `emit_rate` and
+  `abstain_rate` are both present and do not sum to 1 (allowing the
+  6-decimal rounding slack `evaluate()` can produce), naming
+  `calibration_stats` and both fields; the CLI exits 1 with nothing
+  on stdout. Stats with only one of the two rates, and absent/empty
+  stats, still load. Closes #63.
+
 ## [0.22.22] - 2026-12-17
 
 ### Fixed

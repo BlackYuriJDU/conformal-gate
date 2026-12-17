@@ -1573,6 +1573,27 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("'calibration_stats'", err)
         self.assertIn("'per_label'", err)
+        # emit_rate + abstain_rate must sum to 1 (#63).
+        data = self._valid()
+        data["calibration_stats"]["emit_rate"] = 0.9
+        data["calibration_stats"]["abstain_rate"] = 0.9
+        with self.assertRaisesRegex(ValueError, "'emit_rate'"):
+            Gate.from_dict(data)
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'abstain_rate'", err)
+        # Controls: only one rate present, and 6-decimal rounding
+        # slack, still load.
+        for mutate in (
+            lambda s: s.pop("abstain_rate"),
+            lambda s: s.pop("emit_rate"),
+            lambda s: s.update(emit_rate=0.333333, abstain_rate=0.666667),
+        ):
+            data = self._valid()
+            mutate(data["calibration_stats"])
+            Gate.from_dict(data)
         # Controls: stats without n or without per_label still load.
         for mutate in (
             lambda s: s.pop("n"),
