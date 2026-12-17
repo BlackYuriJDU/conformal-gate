@@ -339,6 +339,16 @@ def _validate_gate_fields(data):
                 raise ValueError(
                     f"gate field {key!r} keys must match 'labels' ({', '.join(details)})"
                 )
+        # calibrate counts each record once under its true label, so
+        # the per-label counts sum to n_calibration; anything else is
+        # a hand-edit, and inflated counts can make an under-supported
+        # per-label threshold look backed.
+        per_label_total = sum(data.get("per_label_n", {}).values())
+        if per_label_total != n:
+            raise ValueError(
+                f"gate field 'per_label_n' values must sum to "
+                f"'n_calibration' ({n}), got {per_label_total}"
+            )
 
 
 @dataclass

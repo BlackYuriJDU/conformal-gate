@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.14] - 2026-12-17
+
+### Fixed
+- Class-conditional (`conformal-gate/2`) gates must now have
+  `per_label_n` values summing to `n_calibration` on load.
+  `calibrate` counts each calibration record once under its true
+  label, so any other total is a hand-edit, and inflated counts
+  could make an under-supported per-label threshold look backed.
+  The `ValueError` names `per_label_n` and `n_calibration`, and the
+  CLI exits 1 with nothing on stdout, like any other bad gate;
+  valid /2 gates as written by `calibrate`, and /1 and weighted /3
+  gates, load unchanged. Closes #51. 2 more tests (130 total).
+
 ## [0.22.13] - 2026-12-17
 
 ### Fixed

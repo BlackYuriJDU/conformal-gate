@@ -1179,7 +1179,7 @@ class GateValidationTests(unittest.TestCase):
             class_conditional=True,
         ).to_dict()
         mondrian["per_label_qhat"]["A"] = 0.2
-        mondrian["per_label_n"]["A"] = 2
+        mondrian["per_label_n"] = {"A": 2, "B": 38}
         with self.assertRaisesRegex(
             ValueError, "'per_label_qhat'.*'A'.*'per_label_n'"
         ):
@@ -1195,6 +1195,50 @@ class GateValidationTests(unittest.TestCase):
         code, out, err = self._cli(["decide", "--score", "0.99"], data)
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
+        self.assertIn("'n_calibration'", err)
+
+    def test_per_label_n_must_sum_to_n_calibration(self):
+        # calibrate counts each record once under its true label, so
+        # a class-conditional gate's per-label counts sum to
+        # n_calibration; inflated counts could make an under-supported
+        # per-label threshold look backed.
+        records = (
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 20
+        )
+        base = calibrate(records, class_conditional=True).to_dict()
+        self.assertEqual(base["n_calibration"], 40)
+        for counts in ({"A": 39, "B": 39}, {"A": 20, "B": 19}):
+            data = json.loads(json.dumps(base))
+            data["per_label_n"] = counts
+            with self.subTest(per_label_n=counts):
+                with self.assertRaisesRegex(
+                    ValueError, "'per_label_n'.*'n_calibration'"
+                ):
+                    Gate.from_dict(data)
+        # Controls: the valid /2 gate as written, and /1 and weighted
+        # /3 gates (no per-label counts), load unchanged.
+        self.assertEqual(Gate.from_dict(base).to_dict(), base)
+        marginal = calibrate(records).to_dict()
+        self.assertEqual(Gate.from_dict(marginal).to_dict(), marginal)
+        weighted = calibrate(
+            [dict(record, weight=1) for record in records], weighted=True
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(weighted).to_dict(), weighted)
+
+    def test_cli_per_label_n_sum_mismatch_exits_1_with_empty_stdout(self):
+        data = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 20,
+            class_conditional=True,
+        ).to_dict()
+        data["per_label_n"] = {"A": 39, "B": 39}
+        code, out, err = self._cli(
+            ["decide", "--probs", '{"A":0.9,"B":0.1}'], data
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'per_label_n'", err)
         self.assertIn("'n_calibration'", err)
 
     def test_qhat_outside_unit_interval_rejected(self):

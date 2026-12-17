@@ -242,7 +242,10 @@ than letting decide emit a label the gate does not list. A finite
 `qhat` (or per-label threshold) also requires enough calibration
 records to support `alpha` — at least `ceil(1/alpha) - 1` — since
 calibration writes an infinite, always-abstain threshold below
-that size; a finite threshold under it is rejected on load.
+that size; a finite threshold under it is rejected on load. On a
+class-conditional gate the `per_label_n` counts must also sum to
+`n_calibration`, as they do when calibration counts each record
+once under its true label; a mismatch is rejected on load.
 
 ## How it works
 
@@ -281,7 +284,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-128 deterministic tests, stdlib only: quantile rank math (including the
+130 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
