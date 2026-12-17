@@ -250,6 +250,34 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
             )
     if "selective_error" in stats:
         check_rate("", "selective_error", stats["selective_error"], nullable=True)
+    # evaluate() writes selective_error as emitted_wrong/emitted
+    # (null only when nothing emitted) and marginal_emitted_error as
+    # emitted_wrong/n, so marginal == selective * emit_rate within
+    # 6-decimal rounding; anything wider is a hand-edit.
+    if "selective_error" in stats and "emit_rate" in stats:
+        selective = stats["selective_error"]
+        emit = stats["emit_rate"]
+        if selective is None and emit != 0:
+            raise ValueError(
+                "gate field 'calibration_stats' 'selective_error' is "
+                "null but 'emit_rate' is "
+                f"{emit!r} (null only when nothing emitted)"
+            )
+        if selective is not None and emit == 0:
+            raise ValueError(
+                "gate field 'calibration_stats' 'selective_error' is "
+                f"{selective!r} but 'emit_rate' is 0 "
+                "(undefined when nothing emitted)"
+            )
+        if selective is not None and "marginal_emitted_error" in stats:
+            marginal = stats["marginal_emitted_error"]
+            if abs(marginal - selective * emit) > 2e-6:
+                raise ValueError(
+                    "gate field 'calibration_stats' "
+                    "'marginal_emitted_error' must equal "
+                    "'selective_error' * 'emit_rate', got "
+                    f"{marginal!r} vs {selective!r} * {emit!r}"
+                )
     if "mean_prediction_set_size" in stats:
         size = stats["mean_prediction_set_size"]
         if (

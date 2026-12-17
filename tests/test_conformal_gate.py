@@ -1589,10 +1589,49 @@ class GateValidationTests(unittest.TestCase):
         for mutate in (
             lambda s: s.pop("abstain_rate"),
             lambda s: s.pop("emit_rate"),
-            lambda s: s.update(emit_rate=0.333333, abstain_rate=0.666667),
+            lambda s: s.update(emit_rate=0.333333, abstain_rate=0.666667,
+                           selective_error=0.0, marginal_emitted_error=0.0),
         ):
             data = self._valid()
             mutate(data["calibration_stats"])
+            Gate.from_dict(data)
+        # selective/marginal error invariant (#64).
+        for upd in (
+            dict(emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
+                 marginal_emitted_error=0.9),
+            dict(emit_rate=0.5, abstain_rate=0.5, selective_error=None),
+            dict(emit_rate=0, abstain_rate=1, selective_error=0.2,
+                 marginal_emitted_error=0),
+        ):
+            data = self._valid()
+            data["calibration_stats"].update(upd)
+            with self.assertRaisesRegex(ValueError, "'selective_error'|'marginal_emitted_error'"):
+                Gate.from_dict(data)
+        data = self._valid()
+        data["calibration_stats"].update(
+            emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
+            marginal_emitted_error=0.9)
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'marginal_emitted_error'", err)
+        # Controls: consistent triple, abstain-everything null, and
+        # stats missing any of the three fields still load.
+        for upd in (
+            dict(emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
+                 marginal_emitted_error=0.1),
+            dict(emit_rate=0, abstain_rate=1, selective_error=None,
+                 marginal_emitted_error=0),
+        ):
+            data = self._valid()
+            data["calibration_stats"].update(upd)
+            Gate.from_dict(data)
+        for key in ("selective_error", "emit_rate", "marginal_emitted_error"):
+            data = self._valid()
+            data["calibration_stats"].pop(key)
+            if key == "emit_rate":
+                data["calibration_stats"].pop("abstain_rate", None)
             Gate.from_dict(data)
         # Controls: stats without n or without per_label still load.
         for mutate in (

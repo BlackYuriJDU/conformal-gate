@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.24] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects `calibration_stats` breaking the
+  selective/marginal error invariant `evaluate()` always writes:
+  `marginal_emitted_error` differing from `selective_error *
+  emit_rate` beyond 6-decimal rounding slack, `selective_error:
+  null` with a non-zero `emit_rate`, or a non-null
+  `selective_error` with `emit_rate: 0`, naming
+  `calibration_stats` and the fields; the CLI exits 1 with nothing
+  on stdout. Consistent stats (including abstain-on-everything,
+  where selective is null and emit is 0), stats missing any of the
+  three fields, and absent/empty stats still load. Closes #64.
+
 ## [0.22.23] - 2026-12-17
 
 ### Fixed
