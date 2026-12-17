@@ -1096,6 +1096,48 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("'labels'", err)
 
+    def test_mondrian_per_label_keys_must_match_labels(self):
+        base = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        # Safe control: matching keys load unchanged.
+        self.assertEqual(Gate.from_dict(json.loads(json.dumps(base))).to_dict(), base)
+        # Extra key in either per-label map is rejected, naming field and label.
+        for key, value in (("per_label_qhat", 0.5), ("per_label_n", 10)):
+            data = json.loads(json.dumps(base))
+            data[key]["Z"] = value
+            with self.subTest(case="extra", key=key):
+                with self.assertRaisesRegex(ValueError, f"{key!r}.*'Z'"):
+                    Gate.from_dict(data)
+        # Missing key in either per-label map is rejected, naming field and label.
+        for key in ("per_label_qhat", "per_label_n"):
+            data = json.loads(json.dumps(base))
+            data[key].pop("B")
+            with self.subTest(case="missing", key=key):
+                with self.assertRaisesRegex(ValueError, f"{key!r}.*'B'"):
+                    Gate.from_dict(data)
+        # Non-Mondrian /1 and /3 gates remain unaffected.
+        marginal = self._valid()
+        self.assertEqual(Gate.from_dict(marginal).to_dict(), marginal)
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)],
+            weighted=True,
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(weighted).to_dict(), weighted)
+
+    def test_cli_mondrian_mismatched_per_label_keys_exits_1_with_empty_stdout(self):
+        data = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        data["per_label_qhat"]["Z"] = 0.5
+        for argv in (["decide", "--probs", '{"A":0.9,"B":0.1}'], ["inspect"]):
+            with self.subTest(argv=argv[0]):
+                code, out, err = self._cli(argv, data)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("'per_label_qhat'", err)
+                self.assertIn("'Z'", err)
+
     def test_non_finite_numbers_rejected(self):
         # Python's json accepts NaN/Infinity literals; infinite qhat is
         # stored as null, so a non-finite literal is a hand-edit error.

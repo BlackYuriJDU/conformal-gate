@@ -235,6 +235,20 @@ def _validate_gate_fields(data):
                 f"gate field 'per_label_n' entry {label!r} must be a "
                 f"non-negative integer, got {count!r}"
             )
+    if data.get("class_conditional") or data.get("format") == "conformal-gate/2":
+        for key in ("per_label_qhat", "per_label_n"):
+            actual_keys = set(data.get(key, {}))
+            missing = sorted(seen_labels - actual_keys)
+            extra = sorted(actual_keys - seen_labels)
+            if missing or extra:
+                details = []
+                if missing:
+                    details.append(f"missing {missing!r}")
+                if extra:
+                    details.append(f"extra {extra!r}")
+                raise ValueError(
+                    f"gate field {key!r} keys must match 'labels' ({', '.join(details)})"
+                )
 
 
 @dataclass
