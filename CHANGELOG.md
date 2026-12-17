@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects a non-null `tau` that disagrees with
+  `1 - qhat` (beyond the 6-decimal rounding tolerance `calibrate`
+  writes), as well as a non-null `tau` when `qhat` is `null`
+  (infinite / always-abstain) or a non-finite/non-numeric `tau`.
+  The `ValueError` names `tau`, and the CLI exits 1 with nothing on
+  stdout. Controls (`tau` absent, `tau` matching within rounding,
+  and `tau: null` with `qhat: null`) load unchanged. Closes #54.
+  2 more tests (134 total).
+
 ## [0.22.15] - 2026-12-17
 
 ### Fixed
