@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- `format` and `class_conditional` must now agree on load: /2
+  requires `class_conditional: true`, /1 and /3 require it false or
+  absent. A Mondrian gate with the flag flipped or deleted previously
+  loaded as a marginal gate, silently using the pooled threshold, and
+  a /1 gate with the flag set loaded as class-conditional. A
+  non-boolean value (e.g. `"yes"`) is now rejected instead of coerced.
+  The `ValueError` names the fields and the CLI exits 1 with nothing on
+  stdout, like any other bad gate; valid /1, /2 and /3 gates load
+  unchanged. Closes #44. 3 more tests (120 total).
+
 ## [0.22.8] - 2026-12-17
 
 ### Fixed

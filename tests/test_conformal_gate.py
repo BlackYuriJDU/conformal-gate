@@ -1288,6 +1288,67 @@ class GateValidationTests(unittest.TestCase):
         self.assertIsNone(small["qhat"])
         self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
 
+    def test_format_and_class_conditional_must_agree(self):
+        marginal = self._valid()
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)], weighted=True
+        ).to_dict()
+        deleted = dict(mondrian)
+        del deleted["class_conditional"]
+        cases = {
+            "/2 flipped to false": dict(mondrian, class_conditional=False),
+            "/2 field deleted": deleted,
+            "/1 with true": dict(mondrian, format="conformal-gate/1"),
+            "/3 with true": dict(weighted, class_conditional=True),
+        }
+        for case, data in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, "'format' and 'class_conditional' disagree"):
+                    Gate.from_dict(data)
+        # Safe control: /1 and /3 without the field still load as marginal.
+        for data in (marginal, weighted):
+            data = dict(data)
+            del data["class_conditional"]
+            with self.subTest(absent=data["format"]):
+                self.assertIs(Gate.from_dict(data).class_conditional, False)
+        # A truthy non-bool argument still saves a gate that loads.
+        saved = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=1
+        ).to_dict()
+        self.assertIs(Gate.from_dict(saved).class_conditional, True)
+
+    def test_non_boolean_class_conditional_rejected(self):
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)], weighted=True
+        ).to_dict()
+        for gate_data in (self._valid(), mondrian, weighted):
+            for value in ("yes", "false", 1, 0, None):
+                data = dict(gate_data, class_conditional=value)
+                with self.subTest(format=data["format"], value=value):
+                    with self.assertRaisesRegex(ValueError, "'class_conditional' must be true or false"):
+                        Gate.from_dict(data)
+
+    def test_cli_bad_class_conditional_exits_1_with_empty_stdout(self):
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        for value in (False, "yes"):
+            data = dict(mondrian, class_conditional=value)
+            for argv in (["decide", "--probs", '{"A":0.9,"B":0.1}'], ["inspect"]):
+                with self.subTest(argv=argv[0], value=value):
+                    code, out, err = self._cli(argv, data)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "")
+                    self.assertIn("error:", err)
+                    self.assertIn("'class_conditional'", err)
+                    self.assertNotIn("Traceback", err)
+
     def test_cli_bad_gate_exits_1_with_empty_stdout(self):
         bad_alpha = self._valid()
         bad_alpha["alpha"] = "x"
