@@ -3,6 +3,22 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.13] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects a finite `qhat` whose `n_calibration`
+  is below `ceil(1/alpha) - 1`, the smallest calibration size that
+  can support a finite threshold at that `alpha`; `calibrate`
+  writes an infinite (null, always-abstain) threshold below it, so
+  a finite one is a hand-edit claiming coverage the calibration
+  set cannot back, and it previously loaded and emitted. The
+  Mondrian mirror is checked too: a finite `per_label_qhat[label]`
+  requires `per_label_n[label]` at or above the same minimum. The
+  `ValueError` names the fields, and the CLI exits 1 with nothing
+  on stdout, like any other bad gate; boundary-size, null-qhat,
+  weighted /3 and valid /1, /2 gates load unchanged. Closes #49.
+  2 more tests (128 total).
+
 ## [0.22.12] - 2026-12-17
 
 ### Fixed

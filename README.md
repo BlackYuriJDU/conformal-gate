@@ -238,7 +238,11 @@ does; a hand-edited mean outside it would corrupt the shift check's
 baseline and is rejected on load. Score-mode gates must list
 `labels` as exactly `["correct", "incorrect"]`, the only label set
 score calibration writes; any other list is rejected on load rather
-than letting decide emit a label the gate does not list.
+than letting decide emit a label the gate does not list. A finite
+`qhat` (or per-label threshold) also requires enough calibration
+records to support `alpha` — at least `ceil(1/alpha) - 1` — since
+calibration writes an infinite, always-abstain threshold below
+that size; a finite threshold under it is rejected on load.
 
 ## How it works
 
@@ -277,7 +281,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-126 deterministic tests, stdlib only: quantile rank math (including the
+128 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing

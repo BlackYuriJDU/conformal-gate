@@ -292,6 +292,25 @@ def _validate_gate_fields(data):
                 f"gate field 'per_label_n' entry {label!r} must be a "
                 f"non-negative integer, got {count!r}"
             )
+    # calibrate can only write a finite threshold when the calibration
+    # size supports alpha (conformal_quantile is infinite below
+    # ceil(1/alpha) - 1 records). A finite qhat under that size is a
+    # hand-edit claiming coverage the calibration set cannot back.
+    min_n = math.ceil(1.0 / alpha) - 1
+    if data["qhat"] is not None and n < min_n:
+        raise ValueError(
+            f"gate field 'qhat' is finite but 'n_calibration' ({n}) is "
+            f"below the minimum {min_n} for 'alpha' ({alpha}); a finite "
+            "threshold needs at least ceil(1/alpha) - 1 calibration records"
+        )
+    for label, qhat in data.get("per_label_qhat", {}).items():
+        count = data.get("per_label_n", {}).get(label)
+        if qhat is not None and isinstance(count, int) and count < min_n:
+            raise ValueError(
+                f"gate field 'per_label_qhat' entry {label!r} is finite "
+                f"but 'per_label_n' entry {label!r} ({count}) is below "
+                f"the minimum {min_n} for 'alpha' ({alpha})"
+            )
     class_conditional = data.get("class_conditional", False)
     if not isinstance(class_conditional, bool):
         raise ValueError(

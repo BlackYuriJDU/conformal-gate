@@ -1151,6 +1151,52 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("'labels'", err)
 
+    def test_finite_qhat_needs_calibration_size_for_alpha(self):
+        # calibrate writes an infinite (null) threshold when n is too
+        # small for alpha; a finite qhat below ceil(1/alpha) - 1
+        # records claims coverage the calibration set cannot back.
+        data = self._valid()  # alpha=0.1, minimum n is 9
+        self.assertIsNotNone(data["qhat"])
+        for bad_n in (0, 8):
+            data["n_calibration"] = bad_n
+            with self.subTest(n_calibration=bad_n):
+                with self.assertRaisesRegex(
+                    ValueError, "'qhat'.*'n_calibration'.*'alpha'"
+                ):
+                    Gate.from_dict(data)
+        # Boundary n == ceil(1/alpha) - 1 loads, and small n with a
+        # null (always-abstain) qhat loads unchanged.
+        data["n_calibration"] = 9
+        self.assertEqual(Gate.from_dict(data).n_calibration, 9)
+        data["n_calibration"] = 0
+        data["qhat"] = None
+        self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
+        # Mondrian mirror: finite per-label threshold, tiny per-label n.
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 20,
+            alpha=0.01,
+            class_conditional=True,
+        ).to_dict()
+        mondrian["per_label_qhat"]["A"] = 0.2
+        mondrian["per_label_n"]["A"] = 2
+        with self.assertRaisesRegex(
+            ValueError, "'per_label_qhat'.*'A'.*'per_label_n'"
+        ):
+            Gate.from_dict(mondrian)
+        mondrian["per_label_qhat"]["A"] = None
+        self.assertTrue(
+            math.isinf(Gate.from_dict(mondrian).per_label_qhat["A"])
+        )
+
+    def test_cli_unsupported_finite_qhat_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["n_calibration"] = 0
+        code, out, err = self._cli(["decide", "--score", "0.99"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'n_calibration'", err)
+
     def test_qhat_outside_unit_interval_rejected(self):
         # qhat is a quantile of 1 - p(label); outside [0, 1] the entry
         # threshold 1 - qhat admits everything (qhat > 1) or nothing
