@@ -1170,6 +1170,7 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(Gate.from_dict(data).n_calibration, 9)
         data["n_calibration"] = 0
         data["qhat"] = None
+        data["tau"] = None
         self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
         # Mondrian mirror: finite per-label threshold, tiny per-label n.
         mondrian = calibrate(
@@ -1263,8 +1264,10 @@ class GateValidationTests(unittest.TestCase):
         data = self._valid()
         for ok in (0, 1):
             data["qhat"] = ok
+            data["tau"] = 1.0 - ok
             self.assertEqual(Gate.from_dict(data).qhat, ok)
         data["qhat"] = None
+        data["tau"] = None
         self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
 
     def test_top_prob_statistics_outside_unit_interval_rejected(self):
@@ -1601,6 +1604,47 @@ class GateValidationTests(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn("error:", err)
                 self.assertIn(f"'{field_name}'", err)
+                self.assertNotIn("Traceback", err)
+
+    def test_tau_inconsistent_with_qhat_rejected(self):
+        base = self._valid()
+        expected_tau = 1.0 - base["qhat"]
+        # Hand-edited mismatched or non-numeric tau is rejected.
+        for bad_tau in (
+            0.1,
+            expected_tau + 0.01,
+            expected_tau - 0.0001,
+            "0.25",
+            True,
+            float("nan"),
+            float("inf"),
+        ):
+            data = dict(base, tau=bad_tau)
+            with self.subTest(tau=bad_tau):
+                with self.assertRaisesRegex(ValueError, "'tau'"):
+                    Gate.from_dict(data)
+        # Non-null tau when qhat is null (infinite / always-abstain) is rejected.
+        always_abstain = calibrate([{"score": 0.9, "correct": True}] * 3, alpha=0.1).to_dict()
+        self.assertIsNone(always_abstain["qhat"])
+        self.assertIsNone(always_abstain["tau"])
+        with self.assertRaisesRegex(ValueError, "'tau'"):
+            Gate.from_dict(dict(always_abstain, tau=0.5))
+        # Controls: tau absent, tau matching within 6dp rounding, and tau=None with qhat=None.
+        without_tau = {k: v for k, v in base.items() if k != "tau"}
+        self.assertAlmostEqual(Gate.from_dict(without_tau).tau, expected_tau)
+        rounded_tau = dict(base, qhat=1 / 3, tau=round(1.0 - 1 / 3, 6))
+        self.assertAlmostEqual(Gate.from_dict(rounded_tau).tau, 2 / 3)
+        self.assertTrue(math.isinf(Gate.from_dict(always_abstain).qhat))
+
+    def test_cli_inconsistent_tau_exits_1_with_empty_stdout(self):
+        bad = dict(self._valid(), tau=0.1)
+        for argv in (["decide", "--score", "0.97"], ["inspect"]):
+            with self.subTest(cmd=argv[0]):
+                code, out, err = self._cli(argv, bad)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("error:", err)
+                self.assertIn("'tau'", err)
                 self.assertNotIn("Traceback", err)
 
     def test_cli_bad_gate_exits_1_with_empty_stdout(self):

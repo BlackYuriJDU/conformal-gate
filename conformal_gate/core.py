@@ -198,6 +198,25 @@ def _validate_gate_fields(data):
         # qhat is a quantile of 1 - p(label): outside [0, 1] the entry
         # threshold 1 - qhat admits everything or nothing.
         raise ValueError(f"gate field 'qhat' must be in [0, 1], got {data['qhat']!r}")
+    if "tau" in data and data["tau"] is not None:
+        tau = data["tau"]
+        if not (_is_number(tau) and math.isfinite(tau)):
+            raise ValueError(
+                f"gate field 'tau' must be null or a finite number, got {tau!r}"
+            )
+        if data["qhat"] is None:
+            raise ValueError(
+                f"gate field 'tau' must be null when 'qhat' is null, got {tau!r}"
+            )
+        expected_tau = 1.0 - data["qhat"]
+        # calibrate writes tau = 1 - qhat (rounded to 6dp in some files);
+        # reject anything outside that rounding tolerance so a hand-edited
+        # tau cannot silently disagree with the threshold decide applies.
+        if abs(tau - expected_tau) > 1e-6:
+            raise ValueError(
+                f"gate field 'tau' ({tau!r}) is inconsistent with "
+                f"'qhat' ({data['qhat']!r}); expected {round(expected_tau, 6)!r}"
+            )
     if data["mode"] not in ("score", "probs"):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):

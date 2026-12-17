@@ -248,7 +248,10 @@ class-conditional gate the `per_label_n` counts must also sum to
 once under its true label; a mismatch is rejected on load. Pooled
 (`/1`) and weighted (`/3`) gates must not carry non-empty
 `per_label_qhat` or `per_label_n` dicts; carrying them on a
-non-class-conditional gate is rejected on load.
+non-class-conditional gate is rejected on load. A non-null `tau`
+must also match `1 - qhat` (within 6-decimal rounding), and `tau`
+must be `null` (or absent) when `qhat` is `null`; a mismatched `tau`
+is rejected on load instead of being silently ignored.
 
 ## How it works
 
@@ -287,7 +290,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-132 deterministic tests, stdlib only: quantile rank math (including the
+134 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
