@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Entry types inside gate container fields are now validated on
+  load. `labels` and `warnings` entries must be strings and
+  `per_label_n` values must be non-negative integers (bool
+  rejected, same as `n_calibration`); previously a hand-edited
+  gate with `"labels": [1, 2]`, `"warnings": [42]`, or
+  `"per_label_n": {"A": "many"}` loaded without error. The
+  `ValueError` names the offending field and the CLI exits 1
+  with nothing on stdout, like any other bad gate. Valid /1, /2
+  and /3 gates load unchanged. Closes #33. 2 more tests
+  (107 total).
+
 ## [0.22.2] - 2026-12-16
 
 ### Fixed
