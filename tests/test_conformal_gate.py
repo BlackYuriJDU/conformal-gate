@@ -1158,7 +1158,43 @@ class GateValidationTests(unittest.TestCase):
         # Equal neighbours are fine (a constant baseline loads).
         data = self._valid()
         data["calibration_top_prob_quantiles"] = [0.5] * 101
+        data["calibration_top_prob_mean"] = 0.5
         self.assertEqual(len(Gate.from_dict(data).calibration_top_prob_quantiles), 101)
+
+    def test_top_prob_mean_outside_quantile_range_rejected(self):
+        # The mean cannot lie outside its own quantiles' range; a
+        # hand-edited mean corrupts the shift check's baseline.
+        for bad in (0.01, 0.99):
+            data = calibrate(
+                [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+            ).to_dict()
+            data["calibration_top_prob_mean"] = bad
+            with self.subTest(mean=bad):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "'calibration_top_prob_mean' must lie within \\[0.9, 0.9\\]",
+                ):
+                    Gate.from_dict(data)
+        # At-bound and valid gates load unchanged.
+        data = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(data).calibration_top_prob_mean, 0.9)
+        data = self._valid()
+        self.assertEqual(
+            Gate.from_dict(data).calibration_top_prob_mean,
+            data["calibration_top_prob_mean"],
+        )
+
+    def test_cli_top_prob_mean_outside_quantile_range_exits_1_with_empty_stdout(self):
+        data = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+        ).to_dict()
+        data["calibration_top_prob_mean"] = 0.01
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_top_prob_mean'", err)
 
     def test_cli_top_prob_quantiles_wrong_length_exits_1_with_empty_stdout(self):
         data = self._valid()

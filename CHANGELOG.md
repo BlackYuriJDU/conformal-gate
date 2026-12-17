@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.10] - 2026-12-17
+
+### Fixed
+- `calibration_top_prob_mean` must now lie within the range of
+  `calibration_top_prob_quantiles` on load (small epsilon for float
+  rounding). The mean of the calibration top-probs cannot lie outside
+  their own quantiles, so a value outside is a hand-edit that silently
+  corrupted the shift check, whose mean-shift term compares the live
+  mean against this stored baseline. The `ValueError` names the field
+  and the quantile range, and the CLI exits 1 with nothing on stdout,
+  like any other bad gate; valid /1, /2 and /3 gates, including
+  degenerate all-equal top-probs with the mean at a bound, load
+  unchanged. Closes #46. 2 more tests (122 total).
+
 ## [0.22.9] - 2026-12-17
 
 ### Fixed

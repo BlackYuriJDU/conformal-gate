@@ -243,6 +243,15 @@ def _validate_gate_fields(data):
                 f"non-decreasing; entry {index} ({quantiles[index]!r}) is "
                 f"below entry {index - 1} ({quantiles[index - 1]!r})"
             )
+    if not quantiles[0] - 1e-9 <= mean <= quantiles[-1] + 1e-9:
+        # The mean of the calibration top-probs cannot lie outside
+        # their own quantile range; outside it is a hand-edit that
+        # corrupts the shift check's mean-shift baseline.
+        raise ValueError(
+            "gate field 'calibration_top_prob_mean' must lie within "
+            f"[{quantiles[0]!r}, {quantiles[-1]!r}] (the range of "
+            f"'calibration_top_prob_quantiles'), got {mean!r}"
+        )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
     for warning in data.get("warnings", []):

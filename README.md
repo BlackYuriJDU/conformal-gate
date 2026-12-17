@@ -231,7 +231,11 @@ Class-conditional gates save as format `conformal-gate/2`; older
 `conformal-gate/1` gates still load. On load, `format` and
 `class_conditional` must agree: `/2` requires `true`, while `/1` and
 `/3` require `false` or no field at all. A mismatch or a non-boolean
-value is rejected like any other bad gate.
+value is rejected like any other bad gate. The stored
+`calibration_top_prob_mean` must also lie within the range of
+`calibration_top_prob_quantiles`, as any real mean of those top-probs
+does; a hand-edited mean outside it would corrupt the shift check's
+baseline and is rejected on load.
 
 ## How it works
 
@@ -270,7 +274,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-120 deterministic tests, stdlib only: quantile rank math (including the
+122 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
