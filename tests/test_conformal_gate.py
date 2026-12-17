@@ -1136,6 +1136,38 @@ class GateValidationTests(unittest.TestCase):
         data["calibration_top_prob_quantiles"][-1] = 1
         self.assertEqual(Gate.from_dict(data).calibration_top_prob_mean, 0)
 
+    def test_top_prob_quantiles_wrong_length_or_decreasing_rejected(self):
+        # Written as 101 points, 0%..100%, non-decreasing; anything
+        # else is a truncation/hand-edit corrupting the shift check.
+        for bad in ([], [0.5] * 3, [0.5] * 100, [0.5] * 102):
+            data = self._valid()
+            data["calibration_top_prob_quantiles"] = bad
+            with self.subTest(length=len(bad)):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "'calibration_top_prob_quantiles' must have exactly 101 entries"
+                    f".*got {len(bad)}",
+                ):
+                    Gate.from_dict(data)
+        data = self._valid()
+        data["calibration_top_prob_quantiles"] = [0.9] * 50 + [0.1] * 51
+        with self.assertRaisesRegex(
+            ValueError, "'calibration_top_prob_quantiles' must be non-decreasing; entry 50"
+        ):
+            Gate.from_dict(data)
+        # Equal neighbours are fine (a constant baseline loads).
+        data = self._valid()
+        data["calibration_top_prob_quantiles"] = [0.5] * 101
+        self.assertEqual(len(Gate.from_dict(data).calibration_top_prob_quantiles), 101)
+
+    def test_cli_top_prob_quantiles_wrong_length_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["calibration_top_prob_quantiles"] = [0.5] * 3
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_top_prob_quantiles'", err)
+
     def test_cli_top_prob_statistics_out_of_range_exits_1_with_empty_stdout(self):
         data = self._valid()
         data["calibration_top_prob_mean"] = 1.5

@@ -229,6 +229,20 @@ def _validate_gate_fields(data):
                 f"gate field 'calibration_top_prob_quantiles' entry {index} must be "
                 f"in [0, 1], got {q!r}"
             )
+    if len(quantiles) != 101:
+        # Written as 101 points, 0%..100%; any other length is a
+        # truncation/hand-edit that corrupts the shift comparison.
+        raise ValueError(
+            "gate field 'calibration_top_prob_quantiles' must have exactly "
+            f"101 entries (0%..100%), got {len(quantiles)}"
+        )
+    for index in range(1, len(quantiles)):
+        if quantiles[index] < quantiles[index - 1]:
+            raise ValueError(
+                "gate field 'calibration_top_prob_quantiles' must be "
+                f"non-decreasing; entry {index} ({quantiles[index]!r}) is "
+                f"below entry {index - 1} ({quantiles[index - 1]!r})"
+            )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
     for warning in data.get("warnings", []):

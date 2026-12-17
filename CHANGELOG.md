@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.8] - 2026-12-17
+
+### Fixed
+- `calibration_top_prob_quantiles` must now be exactly 101
+  non-decreasing points on load, as written (0%..100%). An empty,
+  short, long, or decreasing list previously loaded silently and
+  corrupted the shift check's baseline comparison. The `ValueError`
+  names the field plus the actual length, or the first decreasing
+  entry; equal neighbours and valid /1, /2 and /3 gates load
+  unchanged, and the CLI exits 1 with nothing on stdout, like any
+  other bad gate. Closes #43. 2 more tests (117 total).
+
 ## [0.22.7] - 2026-12-17
 
 ### Fixed
