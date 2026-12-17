@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- A gate file with a known `format` but missing or mistyped fields
+  now fails like any other bad gate (`error: ...` on stderr, exit 1,
+  nothing on stdout) instead of a `KeyError` traceback or loading a
+  string `alpha`. `Gate.from_dict` checks the required fields and
+  their basic types (alpha in (0, 1), non-negative integer
+  `n_calibration`, `qhat` null or a number, `mode` score/probs, list
+  `labels`, numeric calibration quantiles, list `warnings`) and the
+  `ValueError` names the offending field. Valid /1, /2 and /3 gates
+  load unchanged. Closes #30. 5 more tests (103 total).
+
 ## [0.22.0] - 2026-12-16
 
 ### Added
