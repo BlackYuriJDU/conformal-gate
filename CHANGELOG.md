@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.11] - 2026-12-17
+
+### Fixed
+- `labels` must now be non-empty with every entry a non-empty,
+  unpadded string on load. An empty list, empty string, or padded
+  label previously loaded, and the gate then decided against a label
+  set that did not match its calibration (an empty list still emitted
+  a label it did not list); `calibrate` never writes any of these.
+  The `ValueError` names the field and entry index, and the CLI exits
+  1 with nothing on stdout, like any other bad gate; valid /1, /2 and
+  /3 gates, including labels with internal spaces, load unchanged.
+  Closes #47. 2 more tests (124 total).
+
 ## [0.22.10] - 2026-12-17
 
 ### Fixed

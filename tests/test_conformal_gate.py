@@ -1088,6 +1088,29 @@ class GateValidationTests(unittest.TestCase):
         data["labels"] = ["A", "B"]
         self.assertEqual(Gate.from_dict(data).labels, ["A", "B"])
 
+    def test_empty_or_padded_labels_rejected(self):
+        # calibrate never writes an empty label list or a blank/padded
+        # label; either is a hand-edit, and the gate would then decide
+        # against a label set that does not match its calibration.
+        for labels in ([], [""], [" A"], ["A "], ["A", " "]):
+            data = self._valid()
+            data["labels"] = labels
+            with self.subTest(labels=labels):
+                with self.assertRaisesRegex(ValueError, "'labels'"):
+                    Gate.from_dict(data)
+        # Internal spaces are fine: they load unchanged.
+        data = self._valid()
+        data["labels"] = ["new york", "boston"]
+        self.assertEqual(Gate.from_dict(data).labels, ["new york", "boston"])
+
+    def test_cli_empty_labels_gate_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["labels"] = []
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'labels'", err)
+
     def test_qhat_outside_unit_interval_rejected(self):
         # qhat is a quantile of 1 - p(label); outside [0, 1] the entry
         # threshold 1 - qhat admits everything (qhat > 1) or nothing

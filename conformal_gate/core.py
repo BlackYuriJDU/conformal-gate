@@ -202,10 +202,17 @@ def _validate_gate_fields(data):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):
         raise ValueError("gate field 'labels' must be a list")
+    if not data["labels"]:
+        raise ValueError("gate field 'labels' must be non-empty")
     seen_labels = set()
-    for label in data["labels"]:
+    for index, label in enumerate(data["labels"]):
         if not isinstance(label, str):
             raise ValueError(f"gate field 'labels' entries must be strings, got {label!r}")
+        if not label or label != label.strip():
+            raise ValueError(
+                f"gate field 'labels' entry {index} must be a non-empty, "
+                f"unpadded string, got {label!r}"
+            )
         if label in seen_labels:
             raise ValueError(f"gate field 'labels' contains duplicate label {label!r}")
         seen_labels.add(label)
