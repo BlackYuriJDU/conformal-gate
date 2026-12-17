@@ -245,7 +245,10 @@ calibration writes an infinite, always-abstain threshold below
 that size; a finite threshold under it is rejected on load. On a
 class-conditional gate the `per_label_n` counts must also sum to
 `n_calibration`, as they do when calibration counts each record
-once under its true label; a mismatch is rejected on load.
+once under its true label; a mismatch is rejected on load. Pooled
+(`/1`) and weighted (`/3`) gates must not carry non-empty
+`per_label_qhat` or `per_label_n` dicts; carrying them on a
+non-class-conditional gate is rejected on load.
 
 ## How it works
 
@@ -284,7 +287,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-130 deterministic tests, stdlib only: quantile rank math (including the
+132 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing

@@ -349,6 +349,17 @@ def _validate_gate_fields(data):
                 f"gate field 'per_label_n' values must sum to "
                 f"'n_calibration' ({n}), got {per_label_total}"
             )
+    else:
+        # Pooled (/1) and weighted (/3) gates never apply per-label
+        # thresholds in prediction_set, so carrying non-empty per-label
+        # fields is a hand-edit or mis-merge that can look
+        # class-conditional while deciding pooled.
+        for key in ("per_label_qhat", "per_label_n"):
+            if data.get(key):
+                raise ValueError(
+                    f"gate field {key!r} must be empty when "
+                    "'class_conditional' is false"
+                )
 
 
 @dataclass

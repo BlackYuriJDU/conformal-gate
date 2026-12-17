@@ -1538,6 +1538,71 @@ class GateValidationTests(unittest.TestCase):
                     self.assertIn("'class_conditional'", err)
                     self.assertNotIn("Traceback", err)
 
+    def test_pooled_and_weighted_gates_reject_per_label_fields(self):
+        pooled = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+        ).to_dict()
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)],
+            weighted=True,
+        ).to_dict()
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20,
+            class_conditional=True,
+        ).to_dict()
+        for base in (pooled, weighted):
+            for field_name, payload in (
+                ("per_label_qhat", {"A": 0.1, "B": 0.1}),
+                ("per_label_n", {"A": 10, "B": 10}),
+            ):
+                bad = dict(base, **{field_name: payload})
+                with self.subTest(format=base["format"], field=field_name):
+                    with self.assertRaisesRegex(ValueError, f"'{field_name}'"):
+                        Gate.from_dict(bad)
+            # Both non-empty at once is also rejected.
+            both = dict(
+                base,
+                per_label_qhat={"A": 0.1, "B": 0.1},
+                per_label_n={"A": 10, "B": 10},
+            )
+            with self.subTest(format=base["format"], field="both"):
+                with self.assertRaisesRegex(ValueError, "per_label_"):
+                    Gate.from_dict(both)
+            # Controls: empty dicts as written by calibrate, or fields absent.
+            self.assertIs(Gate.from_dict(base).class_conditional, False)
+            stripped = {
+                k: v for k, v in base.items()
+                if k not in ("per_label_qhat", "per_label_n")
+            }
+            self.assertIs(Gate.from_dict(stripped).class_conditional, False)
+        # Control: valid class-conditional /2 gate loads unchanged.
+        self.assertIs(Gate.from_dict(mondrian).class_conditional, True)
+
+    def test_cli_pooled_per_label_fields_exit_1_with_empty_stdout(self):
+        pooled = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+        ).to_dict()
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)],
+            weighted=True,
+        ).to_dict()
+        cases = [
+            (dict(pooled, per_label_qhat={"A": 0.1}), "per_label_qhat",
+             ["decide", "--probs", '{"A":0.9,"B":0.1}']),
+            (dict(pooled, per_label_n={"A": 20}), "per_label_n", ["inspect"]),
+            (dict(weighted, per_label_qhat={"correct": 0.1}), "per_label_qhat",
+             ["decide", "--score", "0.9", "--weight", "1"]),
+            (dict(weighted, per_label_n={"correct": 19}), "per_label_n", ["inspect"]),
+        ]
+        for data, field_name, argv in cases:
+            with self.subTest(format=data["format"], field=field_name, cmd=argv[0]):
+                code, out, err = self._cli(argv, data)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("error:", err)
+                self.assertIn(f"'{field_name}'", err)
+                self.assertNotIn("Traceback", err)
+
     def test_cli_bad_gate_exits_1_with_empty_stdout(self):
         bad_alpha = self._valid()
         bad_alpha["alpha"] = "x"

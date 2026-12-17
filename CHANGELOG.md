@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects non-class-conditional (`conformal-gate/1`
+  pooled and `conformal-gate/3` weighted) gates that carry non-empty
+  `per_label_qhat` or `per_label_n` dicts. `calibrate` only writes
+  per-label fields for class-conditional (`/2`) gates, and pooled
+  gates never apply per-label thresholds in `prediction_set`, so
+  carrying them could make a gate look class-conditional while
+  deciding pooled. The `ValueError` names the offending field, and
+  the CLI exits 1 with nothing on stdout; pooled/weighted gates
+  with empty or absent per-label fields and valid `/2` gates load
+  unchanged. Closes #52. 2 more tests (132 total).
+
 ## [0.22.14] - 2026-12-17
 
 ### Fixed
