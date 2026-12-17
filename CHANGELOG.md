@@ -3,6 +3,16 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.22] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects `calibration_stats` whose `per_label`
+  bucket counts do not sum to the stats `n` (when both are present),
+  naming `calibration_stats` and `per_label`; the CLI exits 1 with
+  nothing on stdout. A missing label bucket stays legitimate (score
+  mode may carry only `correct`), and stats without `per_label` or
+  without `n` still load. Closes #62.
+
 ## [0.22.21] - 2026-12-17
 
 ### Fixed

@@ -283,6 +283,22 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                 f" 'per_label' entry {label!r}", "selective_error",
                 bucket["selective_error"], nullable=True,
             )
+    # evaluate() groups calibration records by true label, so bucket
+    # counts always sum to stats n; a missing label bucket is
+    # legitimate (score mode may carry only "correct"), the sum is
+    # the invariant.
+    if (
+        "n" in stats
+        and per_label
+        and all("n" in bucket for bucket in per_label.values())
+    ):
+        per_label_total = sum(bucket["n"] for bucket in per_label.values())
+        if per_label_total != stats["n"]:
+            raise ValueError(
+                "gate field 'calibration_stats' 'per_label' counts "
+                f"must sum to 'calibration_stats' 'n' ({stats['n']}), "
+                f"got {per_label_total}"
+            )
 
 
 def _validate_gate_fields(data):

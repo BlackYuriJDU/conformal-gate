@@ -264,6 +264,10 @@ key(s): `calibrate` never writes them, so an extra key means a
 hand-edited or corrupted gate. The weighted-only fields
 (`weighted_scores`, `calibration_weights`) are known only on `/3`;
 a `/1` or `/2` gate carrying them is rejected as unknown-for-format.
+The in-sample `calibration_stats` block is validated the same way:
+known keys only, rates in `[0, 1]`, `alpha`/`n` matching the gate,
+and `per_label` bucket counts summing to the stats `n` (a missing
+label bucket is legitimate; only the sum is invariant).
 
 ## How it works
 

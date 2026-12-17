@@ -1562,6 +1562,25 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
         self.assertIn("'calibration_stats' 'n'", err)
+        # Per-label bucket counts must sum to stats n (#62).
+        data = self._valid()
+        bucket = next(iter(data["calibration_stats"]["per_label"].values()))
+        bucket["n"] = 999
+        with self.assertRaisesRegex(ValueError, "'per_label' counts"):
+            Gate.from_dict(data)
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'per_label'", err)
+        # Controls: stats without n or without per_label still load.
+        for mutate in (
+            lambda s: s.pop("n"),
+            lambda s: s.pop("per_label"),
+        ):
+            data = self._valid()
+            mutate(data["calibration_stats"])
+            Gate.from_dict(data)
 
         # Controls: calibrate-written stats round-trip in /1, /2, /3;
         # absent/empty stats still load.
