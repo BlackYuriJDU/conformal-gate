@@ -235,7 +235,10 @@ value is rejected like any other bad gate. The stored
 `calibration_top_prob_mean` must also lie within the range of
 `calibration_top_prob_quantiles`, as any real mean of those top-probs
 does; a hand-edited mean outside it would corrupt the shift check's
-baseline and is rejected on load.
+baseline and is rejected on load. Score-mode gates must list
+`labels` as exactly `["correct", "incorrect"]`, the only label set
+score calibration writes; any other list is rejected on load rather
+than letting decide emit a label the gate does not list.
 
 ## How it works
 
@@ -274,7 +277,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-124 deterministic tests, stdlib only: quantile rank math (including the
+126 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing

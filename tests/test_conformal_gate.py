@@ -1083,9 +1083,11 @@ class GateValidationTests(unittest.TestCase):
         mondrian["labels"] = ["A", "A"]
         with self.assertRaisesRegex(ValueError, "'labels'.*duplicate.*'A'"):
             Gate.from_dict(mondrian)
-        # Distinct labels are the safe control: they load unchanged.
-        data = self._valid()
-        data["labels"] = ["A", "B"]
+        # Distinct labels are the safe control: they load unchanged
+        # (probs mode; score mode must list correct/incorrect).
+        data = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+        ).to_dict()
         self.assertEqual(Gate.from_dict(data).labels, ["A", "B"])
 
     def test_empty_or_padded_labels_rejected(self):
@@ -1098,15 +1100,53 @@ class GateValidationTests(unittest.TestCase):
             with self.subTest(labels=labels):
                 with self.assertRaisesRegex(ValueError, "'labels'"):
                     Gate.from_dict(data)
-        # Internal spaces are fine: they load unchanged.
-        data = self._valid()
-        data["labels"] = ["new york", "boston"]
-        self.assertEqual(Gate.from_dict(data).labels, ["new york", "boston"])
+        # Internal spaces are fine: they load unchanged (probs mode).
+        data = calibrate(
+            [{"probs": {"new york": 0.9, "boston": 0.1},
+              "label": "new york"}] * 20
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(data).labels, ["boston", "new york"])
 
     def test_cli_empty_labels_gate_exits_1_with_empty_stdout(self):
         data = self._valid()
         data["labels"] = []
         code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'labels'", err)
+
+    def test_score_mode_labels_must_be_correct_incorrect(self):
+        # Score mode always calibrates over correct/incorrect; any
+        # other list is a hand-edit and decide would emit a label the
+        # gate does not list.
+        for labels in (["yes", "no"], ["incorrect", "correct"],
+                       ["correct"], ["correct", "incorrect", "maybe"]):
+            data = self._valid()
+            self.assertEqual(data["mode"], "score")
+            data["labels"] = labels
+            with self.subTest(labels=labels):
+                with self.assertRaisesRegex(
+                    ValueError, "'labels'.*'mode'.*'score'"
+                ):
+                    Gate.from_dict(data)
+        # Controls: the score gate as written loads, and a probs-mode
+        # gate listing exactly correct/incorrect loads unchanged.
+        self.assertEqual(
+            Gate.from_dict(self._valid()).labels, ["correct", "incorrect"]
+        )
+        probs = calibrate(
+            [{"probs": {"correct": 0.9, "incorrect": 0.1},
+              "label": "correct"}] * 20
+        ).to_dict()
+        self.assertEqual(probs["mode"], "probs")
+        self.assertEqual(
+            Gate.from_dict(probs).labels, ["correct", "incorrect"]
+        )
+
+    def test_cli_score_mode_label_mismatch_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["labels"] = ["yes", "no"]
+        code, out, err = self._cli(["decide", "--score", "0.99"], data)
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
         self.assertIn("'labels'", err)

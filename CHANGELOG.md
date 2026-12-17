@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.12] - 2026-12-17
+
+### Fixed
+- Score-mode gates must now list `labels` as exactly
+  `["correct", "incorrect"]` on load. Any other list previously
+  loaded, and decide then emitted `correct`, a label the gate did
+  not list, so anything reading `gate.labels` disagreed with what
+  decide actually emits; `calibrate` never writes another label set
+  for `mode: "score"`. The `ValueError` names the fields, and the
+  CLI exits 1 with nothing on stdout, like any other bad gate;
+  valid /1, /2 and /3 gates load unchanged, including a probs-mode
+  gate whose labels happen to be `["correct", "incorrect"]`.
+  Closes #48. 2 more tests (126 total).
+
 ## [0.22.11] - 2026-12-17
 
 ### Fixed
