@@ -268,7 +268,21 @@ def _validate_gate_fields(data):
                 f"gate field 'per_label_n' entry {label!r} must be a "
                 f"non-negative integer, got {count!r}"
             )
-    if data.get("class_conditional") or data.get("format") == "conformal-gate/2":
+    class_conditional = data.get("class_conditional", False)
+    if not isinstance(class_conditional, bool):
+        raise ValueError(
+            f"gate field 'class_conditional' must be true or false, got {class_conditional!r}"
+        )
+    if class_conditional != (data.get("format") == "conformal-gate/2"):
+        # to_dict writes /2 exactly for class-conditional gates; a
+        # mismatch is a hand-edit, and trusting the flag alone would
+        # silently apply the pooled threshold to a Mondrian gate.
+        expected = "false or absent" if class_conditional else "true"
+        raise ValueError(
+            f"gate fields 'format' and 'class_conditional' disagree: "
+            f"{data.get('format')!r} requires 'class_conditional' {expected}"
+        )
+    if class_conditional:
         for key in ("per_label_qhat", "per_label_n"):
             actual_keys = set(data.get(key, {}))
             missing = sorted(seen_labels - actual_keys)
@@ -530,7 +544,7 @@ class Gate:
         if weighted:
             if data.get("qhat") is not None or data.get("tau") is not None:
                 raise ValueError("weighted gate must not contain a fixed threshold")
-            if data.get("class_conditional") or not isinstance(scores, list) or not isinstance(weights, list):
+            if not isinstance(scores, list) or not isinstance(weights, list):
                 raise ValueError("invalid weighted gate format")
             if len(scores) != data["n_calibration"]:
                 raise ValueError("weighted gate calibration count mismatch")
@@ -546,7 +560,7 @@ class Gate:
             calibration_top_prob_quantiles=data["calibration_top_prob_quantiles"],
             calibration_stats=data.get("calibration_stats", {}),
             warnings=data.get("warnings", []),
-            class_conditional=bool(data.get("class_conditional", False)),
+            class_conditional=data.get("class_conditional", False),
             per_label_qhat={
                 label: math.inf if qhat is None else qhat
                 for label, qhat in data.get("per_label_qhat", {}).items()

@@ -228,7 +228,10 @@ your `alpha` (or one that never appears as a true label) gets an
 infinite threshold — it can never be ruled out, so decisions
 involving it always abstain, and calibration warns by name.
 Class-conditional gates save as format `conformal-gate/2`; older
-`conformal-gate/1` gates still load.
+`conformal-gate/1` gates still load. On load, `format` and
+`class_conditional` must agree: `/2` requires `true`, while `/1` and
+`/3` require `false` or no field at all. A mismatch or a non-boolean
+value is rejected like any other bad gate.
 
 ## How it works
 
@@ -267,7 +270,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-117 deterministic tests, stdlib only: quantile rank math (including the
+120 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
