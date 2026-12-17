@@ -1114,6 +1114,36 @@ class GateValidationTests(unittest.TestCase):
         data["qhat"] = None
         self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
 
+    def test_top_prob_statistics_outside_unit_interval_rejected(self):
+        # Both are statistics of top-label probabilities; outside
+        # [0, 1] they silently corrupt the shift check's baseline.
+        for bad in (-0.1, 1.5):
+            data = self._valid()
+            data["calibration_top_prob_mean"] = bad
+            with self.subTest(field="mean", bad=bad):
+                with self.assertRaisesRegex(ValueError, "'calibration_top_prob_mean'.*\\[0, 1\\]"):
+                    Gate.from_dict(data)
+        for bad in (-0.1, 2.0):
+            data = self._valid()
+            data["calibration_top_prob_quantiles"][50] = bad
+            with self.subTest(field="quantiles", bad=bad):
+                with self.assertRaisesRegex(ValueError, "'calibration_top_prob_quantiles' entry 50.*\\[0, 1\\]"):
+                    Gate.from_dict(data)
+        # Boundaries 0 and 1 load unchanged.
+        data = self._valid()
+        data["calibration_top_prob_mean"] = 0
+        data["calibration_top_prob_quantiles"][0] = 0
+        data["calibration_top_prob_quantiles"][-1] = 1
+        self.assertEqual(Gate.from_dict(data).calibration_top_prob_mean, 0)
+
+    def test_cli_top_prob_statistics_out_of_range_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["calibration_top_prob_mean"] = 1.5
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_top_prob_mean'", err)
+
     def test_cli_qhat_out_of_range_exits_1_with_empty_stdout(self):
         data = self._valid()
         data["qhat"] = 1.5

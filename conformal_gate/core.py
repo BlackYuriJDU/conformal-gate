@@ -212,6 +212,10 @@ def _validate_gate_fields(data):
     mean = data["calibration_top_prob_mean"]
     if not (_is_number(mean) and math.isfinite(mean)):
         raise ValueError(f"gate field 'calibration_top_prob_mean' must be a finite number, got {mean!r}")
+    if not 0 <= mean <= 1:
+        # Both are statistics of top-label probabilities; outside [0, 1]
+        # the shift check compares live values against a corrupted baseline.
+        raise ValueError(f"gate field 'calibration_top_prob_mean' must be in [0, 1], got {mean!r}")
     quantiles = data["calibration_top_prob_quantiles"]
     if not isinstance(quantiles, list) or not all(
         _is_number(q) and math.isfinite(q) for q in quantiles
@@ -219,6 +223,12 @@ def _validate_gate_fields(data):
         raise ValueError(
             "gate field 'calibration_top_prob_quantiles' must be a list of finite numbers"
         )
+    for index, q in enumerate(quantiles):
+        if not 0 <= q <= 1:
+            raise ValueError(
+                f"gate field 'calibration_top_prob_quantiles' entry {index} must be "
+                f"in [0, 1], got {q!r}"
+            )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
     for warning in data.get("warnings", []):
