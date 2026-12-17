@@ -518,7 +518,7 @@ class Gate:
             "calibration_top_prob_quantiles": self.calibration_top_prob_quantiles,
             "calibration_stats": self.calibration_stats,
             "warnings": self.warnings,
-            "class_conditional": self.class_conditional,
+            "class_conditional": bool(self.class_conditional),
             "per_label_qhat": {
                 label: None if math.isinf(qhat) else qhat
                 for label, qhat in sorted(self.per_label_qhat.items())

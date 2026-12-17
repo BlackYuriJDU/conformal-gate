@@ -1314,6 +1314,11 @@ class GateValidationTests(unittest.TestCase):
             del data["class_conditional"]
             with self.subTest(absent=data["format"]):
                 self.assertIs(Gate.from_dict(data).class_conditional, False)
+        # A truthy non-bool argument still saves a gate that loads.
+        saved = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=1
+        ).to_dict()
+        self.assertIs(Gate.from_dict(saved).class_conditional, True)
 
     def test_non_boolean_class_conditional_rejected(self):
         mondrian = calibrate(
