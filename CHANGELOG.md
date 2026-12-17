@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.21.0] - 2026-12-16
+
+### Added
+- `calibrate --out -` writes the gate JSON to stdout
+  (`Gate.save("-")`), mirroring `--gate -`, so calibration pipes
+  straight into a decision without a temp file:
+  `calibrate cal.jsonl --out - | decide --gate - --score 0.97`.
+  With `--out -` the stats payload goes to stderr so stdout stays a
+  single parseable gate JSON document; file-path behavior is
+  unchanged. Closes #27. 3 more tests (93 total).
+
 ## [0.20.0] - 2026-12-16
 
 ### Fixed

@@ -140,6 +140,9 @@ judge-export | conformal-gate decide --gate gate.json --input -  # stdin,
 cat gate.json | conformal-gate decide --gate - --score 0.97  # gate via
 # stdin too (decide/evaluate/check-shift); --gate - with --input - is a
 # usage error (exit 1) since both cannot read stdin
+conformal-gate calibrate calibration.jsonl --out - | \
+  conformal-gate decide --gate - --score 0.97  # --out - writes the gate
+# JSON to stdout (stats payload moves to stderr, stdout stays one JSON)
 conformal-gate evaluate --gate gate.json --input heldout.jsonl \
     --min-coverage 0.88 --min-per-label-coverage 0.8 \
     --max-selective-error 0.15 --min-emit-rate 0.5
@@ -260,7 +263,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-88 deterministic tests, stdlib only: quantile rank math (including the
+93 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing

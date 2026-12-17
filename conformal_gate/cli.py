@@ -44,7 +44,12 @@ def main(argv=None):
         "coverage then holds per label, at the cost of smaller per-label n",
     )
     p.add_argument("--weighted", action="store_true", help="opt in to marginal covariate-shift calibration")
-    p.add_argument("--out", required=True, help="where to write the gate JSON")
+    p.add_argument(
+        "--out",
+        required=True,
+        help="where to write the gate JSON (or - for stdout; the stats "
+        "payload then goes to stderr so stdout stays one gate JSON)",
+    )
 
     p = sub.add_parser(
         "decide",
@@ -127,7 +132,12 @@ def main(argv=None):
             gate.save(args.out)
             payload = gate.to_dict()
             payload["calibration_stats_in_sample"] = payload.pop("calibration_stats")
-            _print(payload, as_json=True)
+            if args.out == "-":
+                # stdout already carries the gate JSON; keep it a
+                # single parseable document and send stats to stderr.
+                print(json.dumps(payload, indent=2, sort_keys=True), file=sys.stderr)
+            else:
+                _print(payload, as_json=True)
             return 0
         if args.command == "sweep":
             if args.calibration == "-" and args.input == "-":

@@ -7,7 +7,7 @@ exact statement and its limits.
 
 from .core import DEFAULT_SWEEP_ALPHAS, Gate, calibrate, conformal_quantile, load_records, sweep_alphas, weighted_conformal_quantile
 
-__version__ = "0.20.0"
+__version__ = "0.21.0"
 __all__ = [
     "DEFAULT_SWEEP_ALPHAS",
     "Gate",

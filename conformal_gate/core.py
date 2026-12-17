@@ -435,6 +435,16 @@ class Gate:
         )
 
     def save(self, path):
+        """Write the gate JSON to ``path``; ``path == "-"`` writes stdout.
+
+        Mirrors ``Gate.load("-")`` so calibration pipes straight into a
+        decision: ``conformal-gate calibrate cal.jsonl --out - |
+        conformal-gate decide --gate - --score 0.97``.
+        """
+        if str(path) == "-":
+            json.dump(self.to_dict(), sys.stdout, indent=2, sort_keys=True)
+            sys.stdout.write("\n")
+            return
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(self.to_dict(), fh, indent=2, sort_keys=True)
             fh.write("\n")

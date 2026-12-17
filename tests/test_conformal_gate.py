@@ -740,6 +740,40 @@ class BatchDecideTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out.getvalue(), "")
 
+    def test_gate_save_stdout_round_trips_through_load_stdin(self):
+        gate = Gate.load(self.gate_path)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate.save("-")
+        with unittest.mock.patch.object(sys, "stdin", io.StringIO(out.getvalue())):
+            loaded = Gate.load("-")
+        self.assertEqual(loaded.to_dict(), gate.to_dict())
+
+    def test_cli_calibrate_out_dash_stdout_is_one_gate_json(self):
+        cal = os.path.join(self.tmp.name, "cal.jsonl")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli_main(["calibrate", cal, "--alpha", "0.1", "--out", "-"])
+        self.assertEqual(code, 0)
+        # stdout parses as exactly one gate JSON document...
+        gate = Gate.from_dict(json.loads(out.getvalue()))
+        self.assertEqual(gate.to_dict(), Gate.load(self.gate_path).to_dict())
+        # ...and the stats payload went to stderr instead.
+        self.assertIn("calibration_stats_in_sample", json.loads(err.getvalue()))
+        # No file literally named "-" was created.
+        self.assertFalse(os.path.exists(os.path.join(os.getcwd(), "-")))
+
+    def test_cli_calibrate_out_file_unchanged(self):
+        cal = os.path.join(self.tmp.name, "cal.jsonl")
+        out_path = os.path.join(self.tmp.name, "gate2.json")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli_main(["calibrate", cal, "--alpha", "0.1", "--out", out_path])
+        self.assertEqual(code, 0)
+        self.assertEqual(err.getvalue(), "")
+        self.assertIn("calibration_stats_in_sample", json.loads(out.getvalue()))
+        self.assertEqual(Gate.load(out_path).to_dict(), Gate.load(self.gate_path).to_dict())
+
 
 def skewed_label_records(n_a=950, n_b=50):
     # A is the easy majority (p=0.95, always right); B is the hard
