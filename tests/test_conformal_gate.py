@@ -915,6 +915,92 @@ class MondrianTests(unittest.TestCase):
                 )
 
 
+class InspectCliTests(unittest.TestCase):
+    def _run(self, argv, stdin_text=None):
+        out, err = io.StringIO(), io.StringIO()
+        stdin = io.StringIO(stdin_text) if stdin_text is not None else io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", stdin):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def _write_gate(self, tmp, gate):
+        path = os.path.join(tmp, "gate.json")
+        gate.save(path)
+        return path
+
+    def test_inspect_score_gate_human_and_json(self):
+        gate = calibrate(simulated_judge_records(400, seed=7), alpha=0.1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_gate(tmp, gate)
+            code, out, err = self._run(["inspect", "--gate", path])
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("mode: score", out)
+            self.assertIn("alpha: 0.1", out)
+            self.assertIn(f"tau: {round(gate.tau, 6)}", out)
+            self.assertIn("n_calibration: 400", out)
+            self.assertIn("weighted: False", out)
+            code, out, err = self._run(["inspect", "--gate", path, "--json"])
+            self.assertEqual((code, err), (0, ""))
+            payload = json.loads(out)
+            self.assertEqual(payload["mode"], "score")
+            self.assertEqual(payload["alpha"], 0.1)
+            self.assertEqual(payload["tau"], round(gate.tau, 6))
+            self.assertEqual(payload["n_calibration"], 400)
+            self.assertEqual(payload["weighted"], False)
+            self.assertEqual(payload["class_conditional"], False)
+            self.assertEqual(payload["warnings"], gate.warnings)
+            self.assertNotIn("per_label_tau", payload)
+
+    def test_inspect_mondrian_gate_shows_per_label_tau(self):
+        records = [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 100 + [
+            {"probs": {"A": 0.2, "B": 0.8}, "label": "B"}
+        ] * 100
+        gate = calibrate(records, alpha=0.1, class_conditional=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_gate(tmp, gate)
+            code, out, err = self._run(["inspect", "--gate", path, "--json"])
+            self.assertEqual((code, err), (0, ""))
+            payload = json.loads(out)
+            self.assertEqual(payload["mode"], "probs")
+            self.assertEqual(payload["class_conditional"], True)
+            self.assertEqual(payload["per_label_tau"], gate.per_label_tau())
+            self.assertEqual(payload["per_label_n"], {"A": 100, "B": 100})
+            code, out, err = self._run(["inspect", "--gate", path])
+            self.assertEqual(code, 0)
+            self.assertIn("per_label_tau:", out)
+
+    def test_inspect_gate_from_stdin(self):
+        gate = calibrate(simulated_judge_records(400, seed=7), alpha=0.1)
+        code, out, err = self._run(
+            ["inspect", "--gate", "-", "--json"], stdin_text=json.dumps(gate.to_dict())
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out)["n_calibration"], 400)
+
+    def test_inspect_weighted_gate_has_no_fixed_tau(self):
+        records = [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)]
+        gate = calibrate(records, weighted=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_gate(tmp, gate)
+            code, out, err = self._run(["inspect", "--gate", path, "--json"])
+            self.assertEqual((code, err), (0, ""))
+            payload = json.loads(out)
+            self.assertEqual(payload["weighted"], True)
+            self.assertIsNone(payload["tau"])
+            self.assertIn("test-point weight", payload["tau_note"])
+
+    def test_inspect_invalid_gate_exits_1_empty_stdout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "gate.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('{"format": "nope"}')
+            code, out, err = self._run(["inspect", "--gate", path])
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+            self.assertIn("error:", err)
+
+
 class DemoCLITests(unittest.TestCase):
     def test_demo_json_output(self):
         result = subprocess.run(

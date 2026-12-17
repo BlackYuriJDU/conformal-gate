@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 
 from . import __version__
@@ -21,6 +22,34 @@ def _print(payload, as_json):
     else:
         for key, value in payload.items():
             print(f"{key}: {value}")
+
+
+def _inspect_payload(gate):
+    """Short summary of what a gate contains, without deciding anything.
+
+    tau is None when there is no single fixed threshold to report:
+    a weighted gate's threshold depends on the test-point likelihood
+    ratio, and an infinite qhat (calibration too small for alpha)
+    means no label can ever be ruled out. The note says which.
+    """
+    payload = {
+        "mode": gate.mode,
+        "alpha": gate.alpha,
+        "tau": None if gate.weighted or math.isinf(gate.qhat) else round(gate.tau, 6),
+        "n_calibration": gate.n_calibration,
+        "labels": gate.labels,
+        "class_conditional": gate.class_conditional,
+        "weighted": gate.weighted,
+        "warnings": gate.warnings,
+    }
+    if gate.weighted:
+        payload["tau_note"] = "no fixed tau: threshold depends on the test-point weight"
+    elif math.isinf(gate.qhat):
+        payload["tau_note"] = "no finite tau: calibration too small for alpha, gate always abstains"
+    if gate.class_conditional:
+        payload["per_label_tau"] = gate.per_label_tau()
+        payload["per_label_n"] = dict(sorted(gate.per_label_n.items()))
+    return payload
 
 
 def main(argv=None):
@@ -121,6 +150,10 @@ def main(argv=None):
     )
     p.add_argument("--json", action="store_true")
 
+    p = sub.add_parser("inspect", help="summarise a gate (mode/alpha/tau/n/warnings) without deciding")
+    p.add_argument("--gate", required=True, help="gate JSON file (or - for stdin)")
+    p.add_argument("--json", action="store_true")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "demo":
@@ -173,6 +206,9 @@ def main(argv=None):
             # and report a misleading empty-input error.
             raise ValueError("--gate - and --input - cannot both read from stdin")
         gate = Gate.load(args.gate)
+        if args.command == "inspect":
+            _print(_inspect_payload(gate), args.json)
+            return 0
         if args.command == "decide":
             if args.weight is not None and (args.input is not None or not gate.weighted):
                 raise ValueError("--weight requires a weighted gate and single-record input")

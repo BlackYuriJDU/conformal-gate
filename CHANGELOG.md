@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.0] - 2026-12-16
+
+### Added
+- `inspect --gate gate.json` summarises a gate without deciding:
+  mode, alpha, tau, calibration n, labels, class-conditional and
+  weighted flags, and stored warnings (`--json` for one JSON
+  object, `--gate -` for stdin). Mondrian gates also show per-label
+  tau and n; tau is null with an explanatory note on weighted gates
+  (threshold depends on the test-point weight) and when calibration
+  was too small for alpha. A bad gate file fails exactly as it does
+  for `decide` (exit 1, nothing on stdout). Closes #29. 5 more
+  tests (98 total).
+
 ## [0.21.0] - 2026-12-16
 
 ### Added

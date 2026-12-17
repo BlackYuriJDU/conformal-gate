@@ -138,7 +138,7 @@ conformal-gate decide --gate gate.json --input live.jsonl  # batch: one JSON
 judge-export | conformal-gate decide --gate gate.json --input -  # stdin,
 # JSONL/JSON/CSV sniffed; "-" works for every records input
 cat gate.json | conformal-gate decide --gate - --score 0.97  # gate via
-# stdin too (decide/evaluate/check-shift); --gate - with --input - is a
+# stdin too (decide/evaluate/check-shift/inspect); --gate - with --input - is a
 # usage error (exit 1) since both cannot read stdin
 conformal-gate calibrate calibration.jsonl --out - | \
   conformal-gate decide --gate - --score 0.97  # --out - writes the gate
@@ -157,6 +157,10 @@ conformal-gate check-shift --gate gate.json --input live.jsonl  # exit 2 on drif
 conformal-gate sweep --calibration calibration.jsonl --input heldout.jsonl
 # sweep takes "-" for either input, but --calibration - with --input -
 # is a usage error (exit 1) since both cannot read stdin
+conformal-gate inspect --gate gate.json   # mode/alpha/tau/n/warnings
+# summary without deciding (--json for one JSON object; per-label tau
+# and n on Mondrian gates; tau is null with a note on weighted gates,
+# whose threshold depends on the test-point weight)
 ```
 
 Or as a library:
