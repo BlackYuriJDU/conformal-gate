@@ -1067,6 +1067,35 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("'labels'", err)
 
+    def test_duplicate_labels_rejected(self):
+        # Calibration never produces duplicate labels, so a repeated
+        # entry is a hand-edit error; per-label lookups would be
+        # ambiguous if it loaded.
+        for labels in (["A", "A"], ["A", "B", "A"]):
+            data = self._valid()
+            data["labels"] = labels
+            with self.subTest(labels=labels):
+                with self.assertRaisesRegex(ValueError, "'labels'.*duplicate.*'A'"):
+                    Gate.from_dict(data)
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        mondrian["labels"] = ["A", "A"]
+        with self.assertRaisesRegex(ValueError, "'labels'.*duplicate.*'A'"):
+            Gate.from_dict(mondrian)
+        # Distinct labels are the safe control: they load unchanged.
+        data = self._valid()
+        data["labels"] = ["A", "B"]
+        self.assertEqual(Gate.from_dict(data).labels, ["A", "B"])
+
+    def test_cli_duplicate_labels_gate_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["labels"] = ["A", "A"]
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'labels'", err)
+
     def test_non_finite_numbers_rejected(self):
         # Python's json accepts NaN/Infinity literals; infinite qhat is
         # stored as null, so a non-finite literal is a hand-edit error.

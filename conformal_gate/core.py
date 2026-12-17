@@ -198,9 +198,13 @@ def _validate_gate_fields(data):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):
         raise ValueError("gate field 'labels' must be a list")
+    seen_labels = set()
     for label in data["labels"]:
         if not isinstance(label, str):
             raise ValueError(f"gate field 'labels' entries must be strings, got {label!r}")
+        if label in seen_labels:
+            raise ValueError(f"gate field 'labels' contains duplicate label {label!r}")
+        seen_labels.add(label)
     mean = data["calibration_top_prob_mean"]
     if not (_is_number(mean) and math.isfinite(mean)):
         raise ValueError(f"gate field 'calibration_top_prob_mean' must be a finite number, got {mean!r}")
