@@ -194,6 +194,10 @@ def _validate_gate_fields(data):
     # comparisons are always false, so it must fail here, not decide.
     if data["qhat"] is not None and not (_is_number(data["qhat"]) and math.isfinite(data["qhat"])):
         raise ValueError(f"gate field 'qhat' must be null or a finite number, got {data['qhat']!r}")
+    if data["qhat"] is not None and not 0 <= data["qhat"] <= 1:
+        # qhat is a quantile of 1 - p(label): outside [0, 1] the entry
+        # threshold 1 - qhat admits everything or nothing.
+        raise ValueError(f"gate field 'qhat' must be in [0, 1], got {data['qhat']!r}")
     if data["mode"] not in ("score", "probs"):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):
@@ -228,6 +232,11 @@ def _validate_gate_fields(data):
             raise ValueError(
                 f"gate field 'per_label_qhat' entry {label!r} must be null "
                 f"or a finite number, got {qhat!r}"
+            )
+        if qhat is not None and not 0 <= qhat <= 1:
+            raise ValueError(
+                f"gate field 'per_label_qhat' entry {label!r} must be in "
+                f"[0, 1], got {qhat!r}"
             )
     for label, count in data.get("per_label_n", {}).items():
         if not isinstance(count, int) or isinstance(count, bool) or count < 0:
