@@ -198,6 +198,9 @@ def _validate_gate_fields(data):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):
         raise ValueError("gate field 'labels' must be a list")
+    for label in data["labels"]:
+        if not isinstance(label, str):
+            raise ValueError(f"gate field 'labels' entries must be strings, got {label!r}")
     mean = data["calibration_top_prob_mean"]
     if not (_is_number(mean) and math.isfinite(mean)):
         raise ValueError(f"gate field 'calibration_top_prob_mean' must be a finite number, got {mean!r}")
@@ -210,6 +213,9 @@ def _validate_gate_fields(data):
         )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
+    for warning in data.get("warnings", []):
+        if not isinstance(warning, str):
+            raise ValueError(f"gate field 'warnings' entries must be strings, got {warning!r}")
     for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
         if not isinstance(data.get(key, {}), dict):
             raise ValueError(f"gate field {key!r} must be an object")
@@ -218,6 +224,12 @@ def _validate_gate_fields(data):
             raise ValueError(
                 f"gate field 'per_label_qhat' entry {label!r} must be null "
                 f"or a finite number, got {qhat!r}"
+            )
+    for label, count in data.get("per_label_n", {}).items():
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise ValueError(
+                f"gate field 'per_label_n' entry {label!r} must be a "
+                f"non-negative integer, got {count!r}"
             )
 
 
