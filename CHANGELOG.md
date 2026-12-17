@@ -3,7 +3,7 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
-## [Unreleased]
+## [0.22.4] - 2026-12-16
 
 ### Fixed
 - Duplicate entries in a gate's `labels` list are now rejected on
