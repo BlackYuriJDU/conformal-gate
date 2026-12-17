@@ -171,13 +171,15 @@ def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _validate_calibration_stats(stats, labels):
+def _validate_calibration_stats(stats, labels, alpha, n_calibration):
     """Check the in-sample stats block calibrate writes via evaluate().
 
     Absent/empty stays valid (weighted gates carry no in-sample
     stats); anything present must use evaluate()'s keys with finite,
     in-range values, since inspect surfaces these numbers as the
-    gate's calibration record.
+    gate's calibration record. calibrate evaluates the calibration
+    records themselves, so stats alpha/n always equal the gate's own
+    alpha/n_calibration; a mismatch is a hand-edit.
     """
     rate_keys = (
         "coverage", "emit_rate", "abstain_rate", "marginal_emitted_error",
@@ -210,12 +212,27 @@ def _validate_calibration_stats(stats, labels):
 
     if "n" in stats:
         check_count("", stats["n"])
+        if stats["n"] != n_calibration:
+            raise ValueError(
+                "gate field 'calibration_stats' 'n' "
+                f"({stats['n']!r}) is inconsistent with 'n_calibration' "
+                f"({n_calibration!r})"
+            )
     if "alpha" in stats:
-        alpha = stats["alpha"]
-        if not (_is_number(alpha) and math.isfinite(alpha)) or not 0 < alpha < 1:
+        stats_alpha = stats["alpha"]
+        if (
+            not (_is_number(stats_alpha) and math.isfinite(stats_alpha))
+            or not 0 < stats_alpha < 1
+        ):
             raise ValueError(
                 "gate field 'calibration_stats' 'alpha' must be a number "
-                f"in (0, 1), got {alpha!r}"
+                f"in (0, 1), got {stats_alpha!r}"
+            )
+        if abs(stats_alpha - alpha) > 1e-9:
+            raise ValueError(
+                "gate field 'calibration_stats' 'alpha' "
+                f"({stats_alpha!r}) is inconsistent with 'alpha' "
+                f"({alpha!r})"
             )
     for key in rate_keys:
         if key in stats:
@@ -422,7 +439,10 @@ def _validate_gate_fields(data):
     for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
         if not isinstance(data.get(key, {}), dict):
             raise ValueError(f"gate field {key!r} must be an object")
-    _validate_calibration_stats(data.get("calibration_stats", {}), seen_labels)
+    _validate_calibration_stats(
+        data.get("calibration_stats", {}), seen_labels,
+        data["alpha"], data["n_calibration"],
+    )
     for label, qhat in data.get("per_label_qhat", {}).items():
         if qhat is not None and not (_is_number(qhat) and math.isfinite(qhat)):
             raise ValueError(

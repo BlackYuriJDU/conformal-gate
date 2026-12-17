@@ -3,6 +3,16 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.21] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects `calibration_stats` whose `alpha` differs
+  from the gate `alpha` (beyond a `1e-9` float tolerance) or whose `n`
+  differs from `n_calibration`, naming `calibration_stats` and the
+  field; the CLI exits 1 with nothing on stdout. Calibrate-written
+  gates in formats /1, /2, /3 round-trip unchanged, and absent/empty
+  stats still load. Closes #61.
+
 ## [0.22.20] - 2026-12-17
 
 ### Fixed

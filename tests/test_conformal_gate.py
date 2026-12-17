@@ -1156,6 +1156,7 @@ class GateValidationTests(unittest.TestCase):
         # small for alpha; a finite qhat below ceil(1/alpha) - 1
         # records claims coverage the calibration set cannot back.
         data = self._valid()  # alpha=0.1, minimum n is 9
+        data["calibration_stats"] = {}  # n mutations below would stale stats n
         self.assertIsNotNone(data["qhat"])
         for bad_n in (0, 8):
             data["n_calibration"] = bad_n
@@ -1268,6 +1269,7 @@ class GateValidationTests(unittest.TestCase):
             data["tau"] = 1.0 - ok
             self.assertEqual(Gate.from_dict(data).qhat, ok)
         data["n_calibration"] = 8
+        data["calibration_stats"] = {}
         data["qhat"] = None
         data["tau"] = None
         self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
@@ -1534,6 +1536,8 @@ class GateValidationTests(unittest.TestCase):
             "wrong-typed rate": {"emit_rate": "high"},
             "bool count": {"n": True},
             "alpha out of range": {"alpha": 1.5},
+            "alpha disagrees with gate": {"alpha": 0.5},
+            "n disagrees with gate": {"n": 9999},
             "set size too large": {"mean_prediction_set_size": 99},
             "unknown per-label key": {"per_label": {"nope": {"n": 1}}},
             "per-label rate out of range": {
@@ -1552,6 +1556,12 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
         self.assertIn("'calibration_stats'", err)
+        data = self._valid()
+        data["calibration_stats"]["n"] = data["n_calibration"] + 1
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_stats' 'n'", err)
 
         # Controls: calibrate-written stats round-trip in /1, /2, /3;
         # absent/empty stats still load.
@@ -1802,7 +1812,8 @@ class GateValidationTests(unittest.TestCase):
         # a hand-edit or corruption.
         data = self._valid()  # alpha=0.1, n=200, minimum n is 9
         for bad_n in (9, 200):
-            bad = dict(data, n_calibration=bad_n, qhat=None, tau=None)
+            bad = dict(data, n_calibration=bad_n, qhat=None, tau=None,
+                       calibration_stats={})
             with self.subTest(n_calibration=bad_n):
                 with self.assertRaisesRegex(
                     ValueError, "'qhat'.*'n_calibration'.*'alpha'"
@@ -1810,7 +1821,8 @@ class GateValidationTests(unittest.TestCase):
                     Gate.from_dict(bad)
         # Controls: below the minimum a null qhat still loads and
         # always abstains; at the boundary a finite qhat loads.
-        small = dict(data, n_calibration=8, qhat=None, tau=None)
+        small = dict(data, n_calibration=8, qhat=None, tau=None,
+                     calibration_stats={})
         self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
         tiny = calibrate(
             [{"score": 0.9, "correct": True}] * 3, alpha=0.1
@@ -1820,7 +1832,7 @@ class GateValidationTests(unittest.TestCase):
             Gate.from_dict(tiny).decide_record({"score": 0.99})["decision"],
             "abstain",
         )
-        boundary = dict(data, n_calibration=9)
+        boundary = dict(data, n_calibration=9, calibration_stats={})
         self.assertEqual(Gate.from_dict(boundary).n_calibration, 9)
         # Mondrian mirror: pooled null on /2, and null per-label
         # entries whose per-label counts guarantee finite thresholds.
