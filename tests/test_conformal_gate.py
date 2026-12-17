@@ -488,6 +488,40 @@ class SweepTests(unittest.TestCase):
             )
             self.assertEqual(cli_main(["sweep", "--calibration", cal, "--json"]), 0)
 
+    def test_cli_sweep_both_stdin_is_usage_error(self):
+        stdin = io.StringIO('{"score": 0.9, "correct": true}\n')
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", stdin):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main(["sweep", "--calibration", "-", "--input", "-"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("cannot both read from stdin", err.getvalue())
+        # Detected before reading: stdin is untouched.
+        self.assertEqual(stdin.tell(), 0)
+
+    def test_cli_sweep_single_stdin_forms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {}
+            for name, records in (("cal", self.cal), ("held", self.held)):
+                path = os.path.join(tmp, f"{name}.jsonl")
+                with open(path, "w", encoding="utf-8") as fh:
+                    for record in records:
+                        fh.write(json.dumps(record) + "\n")
+                paths[name] = path
+            cal_text = "".join(json.dumps(r) + "\n" for r in self.cal)
+            held_text = "".join(json.dumps(r) + "\n" for r in self.held)
+            for argv, text in (
+                (["sweep", "--calibration", "-", "--input", paths["held"]], cal_text),
+                (["sweep", "--calibration", paths["cal"], "--input", "-"], held_text),
+            ):
+                out = io.StringIO()
+                with unittest.mock.patch.object(sys, "stdin", io.StringIO(text)):
+                    with contextlib.redirect_stdout(out):
+                        code = cli_main(argv + ["--alphas", "0.1", "--json"])
+                self.assertEqual(code, 0)
+                self.assertEqual(len(json.loads(out.getvalue())), 1)
+
     def test_cli_weighted_sweep(self):
         with tempfile.TemporaryDirectory() as tmp:
             cal = os.path.join(tmp, "cal.jsonl")

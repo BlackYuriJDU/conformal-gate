@@ -130,6 +130,11 @@ def main(argv=None):
             _print(payload, as_json=True)
             return 0
         if args.command == "sweep":
+            if args.calibration == "-" and args.input == "-":
+                # Both cannot read stdin; fail before consuming any of
+                # it rather than letting the second read see an empty
+                # stream and report a misleading empty-input error.
+                raise ValueError("--calibration - and --input - cannot both read from stdin")
             alphas = [float(a) for a in args.alphas.split(",")] if args.alphas else None
             rows = sweep_alphas(
                 load_records(args.calibration),

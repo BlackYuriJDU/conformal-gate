@@ -152,6 +152,8 @@ conformal-gate check-shift --gate gate.json --input live.jsonl  # exit 2 on drif
 # (defaults 0.2 / 0.15); each must be in [0, 1] — nan/inf or
 # out-of-range is a usage error (exit 1, nothing on stdout)
 conformal-gate sweep --calibration calibration.jsonl --input heldout.jsonl
+# sweep takes "-" for either input, but --calibration - with --input -
+# is a usage error (exit 1) since both cannot read stdin
 ```
 
 Or as a library:

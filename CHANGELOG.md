@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.20.0] - 2026-12-16
+
+### Fixed
+- `sweep --calibration - --input -` is now a usage error (exit 1,
+  nothing on stdout, stderr names the conflict) detected before
+  stdin is read, instead of the second read seeing an empty stream
+  and reporting a misleading empty-input error. Single-stdin forms
+  (`--calibration -` with a held-out file, or a calibration file
+  with `--input -`) are unchanged. Closes #26. 2 more tests
+  (90 total).
+
 ## [0.19.0] - 2026-12-16
 
 ### Added
