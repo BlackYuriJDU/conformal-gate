@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Duplicate entries in a gate's `labels` list are now rejected on
+  load. Calibration never produces duplicate labels, so a gate with
+  `"labels": ["A", "A"]` is a hand-edit error (and per-label lookups
+  would be ambiguous if it loaded): `Gate.from_dict` raises a
+  `ValueError` naming the field and the duplicated label, and the
+  CLI exits 1 with nothing on stdout, like any other bad gate.
+  Valid /1, /2 and /3 gates load unchanged. Closes #35. 2 more
+  tests (109 total).
+
 ## [0.22.3] - 2026-12-16
 
 ### Fixed
