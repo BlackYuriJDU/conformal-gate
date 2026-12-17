@@ -167,6 +167,46 @@ def _quantiles(values, points=101):
     return out
 
 
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _validate_gate_fields(data):
+    """Check required gate fields and their basic types.
+
+    Raises ``ValueError`` naming the offending field, so a truncated or
+    hand-edited gate file fails like any other bad gate (``error: ...``,
+    exit 1) instead of with a ``KeyError`` traceback or a string
+    threshold that only breaks later.
+    """
+    for key in ("alpha", "n_calibration", "qhat", "mode", "labels",
+                "calibration_top_prob_mean", "calibration_top_prob_quantiles"):
+        if key not in data:
+            raise ValueError(f"gate is missing required field {key!r}")
+    alpha = data["alpha"]
+    if not _is_number(alpha) or not 0 < alpha < 1:
+        raise ValueError(f"gate field 'alpha' must be a number in (0, 1), got {alpha!r}")
+    n = data["n_calibration"]
+    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        raise ValueError(f"gate field 'n_calibration' must be a non-negative integer, got {n!r}")
+    if data["qhat"] is not None and not _is_number(data["qhat"]):
+        raise ValueError(f"gate field 'qhat' must be null or a number, got {data['qhat']!r}")
+    if data["mode"] not in ("score", "probs"):
+        raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
+    if not isinstance(data["labels"], list):
+        raise ValueError("gate field 'labels' must be a list")
+    if not _is_number(data["calibration_top_prob_mean"]):
+        raise ValueError("gate field 'calibration_top_prob_mean' must be a number")
+    quantiles = data["calibration_top_prob_quantiles"]
+    if not isinstance(quantiles, list) or not all(_is_number(q) for q in quantiles):
+        raise ValueError("gate field 'calibration_top_prob_quantiles' must be a list of numbers")
+    if not isinstance(data.get("warnings", []), list):
+        raise ValueError("gate field 'warnings' must be a list")
+    for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
+        if not isinstance(data.get(key, {}), dict):
+            raise ValueError(f"gate field {key!r} must be an object")
+
+
 @dataclass
 class Gate:
     alpha: float
@@ -402,8 +442,11 @@ class Gate:
 
     @classmethod
     def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("gate must be a JSON object")
         if data.get("format") not in ("conformal-gate/1", "conformal-gate/2", "conformal-gate/3"):
             raise ValueError(f"unknown gate format: {data.get('format')!r}")
+        _validate_gate_fields(data)
         weighted = data["format"] == "conformal-gate/3"
         scores = data.get("weighted_scores") if weighted else None
         weights = data.get("calibration_weights") if weighted else None

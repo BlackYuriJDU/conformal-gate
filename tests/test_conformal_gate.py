@@ -1001,6 +1001,83 @@ class InspectCliTests(unittest.TestCase):
             self.assertIn("error:", err)
 
 
+class GateValidationTests(unittest.TestCase):
+    def _valid(self):
+        return json.loads(json.dumps(calibrate(simulated_judge_records(200, seed=3), alpha=0.1).to_dict()))
+
+    def _cli(self, argv, gate_data):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "gate.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(gate_data, fh)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli_main([argv[0], "--gate", path] + argv[1:])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_missing_field_names_it(self):
+        with self.assertRaisesRegex(ValueError, "'alpha'"):
+            Gate.from_dict({"format": "conformal-gate/1"})
+        for key in ("n_calibration", "qhat", "mode", "labels",
+                    "calibration_top_prob_mean", "calibration_top_prob_quantiles"):
+            data = self._valid()
+            data.pop(key)
+            with self.assertRaisesRegex(ValueError, repr(key)):
+                Gate.from_dict(data)
+
+    def test_mistyped_fields_rejected(self):
+        cases = {
+            "alpha": ["x", 0, 1, 1.5, True, None],
+            "n_calibration": [-1, 1.5, "200", True],
+            "qhat": ["0.9", [0.9]],
+            "mode": ["scores", None],
+            "labels": ["correct"],
+            "calibration_top_prob_mean": ["0.5", None],
+            "calibration_top_prob_quantiles": [0.5, ["0.5"]],
+            "warnings": ["oops"],
+            "per_label_qhat": [[]],
+        }
+        for key, values in cases.items():
+            for value in values:
+                data = self._valid()
+                data[key] = value
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, repr(key)):
+                        Gate.from_dict(data)
+
+    def test_non_object_gate_rejected(self):
+        with self.assertRaisesRegex(ValueError, "JSON object"):
+            Gate.from_dict(["conformal-gate/1"])
+
+    def test_valid_gates_of_each_format_still_load(self):
+        marginal = self._valid()
+        self.assertEqual(Gate.from_dict(marginal).to_dict(), marginal)
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(mondrian).to_dict(), mondrian)
+        weighted = calibrate(
+            [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)], weighted=True
+        ).to_dict()
+        self.assertEqual(Gate.from_dict(weighted).to_dict(), weighted)
+        # Too little calibration for alpha: qhat is null and still loads.
+        small = calibrate([{"score": 0.9, "correct": True}] * 3, alpha=0.1).to_dict()
+        self.assertIsNone(small["qhat"])
+        self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
+
+    def test_cli_bad_gate_exits_1_with_empty_stdout(self):
+        bad_alpha = self._valid()
+        bad_alpha["alpha"] = "x"
+        for gate_data in ({"format": "conformal-gate/1"}, bad_alpha):
+            for argv in (["decide", "--score", "0.97"], ["inspect"]):
+                with self.subTest(argv=argv[0], gate=sorted(gate_data)[:2]):
+                    code, out, err = self._cli(argv, gate_data)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "")
+                    self.assertIn("error:", err)
+                    self.assertNotIn("Traceback", err)
+
+
 class DemoCLITests(unittest.TestCase):
     def test_demo_json_output(self):
         result = subprocess.run(
