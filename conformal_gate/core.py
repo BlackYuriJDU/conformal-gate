@@ -171,6 +171,103 @@ def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _validate_calibration_stats(stats, labels):
+    """Check the in-sample stats block calibrate writes via evaluate().
+
+    Absent/empty stays valid (weighted gates carry no in-sample
+    stats); anything present must use evaluate()'s keys with finite,
+    in-range values, since inspect surfaces these numbers as the
+    gate's calibration record.
+    """
+    rate_keys = (
+        "coverage", "emit_rate", "abstain_rate", "marginal_emitted_error",
+    )
+    known = {"n", "alpha", "selective_error", "mean_prediction_set_size",
+             "per_label", *rate_keys}
+    unknown = sorted(set(stats) - known, key=repr)
+    if unknown:
+        raise ValueError(
+            "gate field 'calibration_stats' has unknown key(s): "
+            + ", ".join(repr(key) for key in unknown)
+        )
+
+    def check_rate(where, key, value, *, nullable=False):
+        if nullable and value is None:
+            return
+        if not (_is_number(value) and math.isfinite(value)) or not 0 <= value <= 1:
+            raise ValueError(
+                f"gate field 'calibration_stats'{where} {key!r} must be "
+                f"{'null or ' if nullable else ''}a number in [0, 1], "
+                f"got {value!r}"
+            )
+
+    def check_count(where, value):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise ValueError(
+                f"gate field 'calibration_stats'{where} 'n' must be a "
+                f"positive integer, got {value!r}"
+            )
+
+    if "n" in stats:
+        check_count("", stats["n"])
+    if "alpha" in stats:
+        alpha = stats["alpha"]
+        if not (_is_number(alpha) and math.isfinite(alpha)) or not 0 < alpha < 1:
+            raise ValueError(
+                "gate field 'calibration_stats' 'alpha' must be a number "
+                f"in (0, 1), got {alpha!r}"
+            )
+    for key in rate_keys:
+        if key in stats:
+            check_rate("", key, stats[key])
+    if "selective_error" in stats:
+        check_rate("", "selective_error", stats["selective_error"], nullable=True)
+    if "mean_prediction_set_size" in stats:
+        size = stats["mean_prediction_set_size"]
+        if (
+            not (_is_number(size) and math.isfinite(size))
+            or not 0 <= size <= len(labels)
+        ):
+            raise ValueError(
+                "gate field 'calibration_stats' 'mean_prediction_set_size' "
+                f"must be a number in [0, {len(labels)}], got {size!r}"
+            )
+    per_label = stats.get("per_label", {})
+    if not isinstance(per_label, dict):
+        raise ValueError(
+            "gate field 'calibration_stats' 'per_label' must be an object"
+        )
+    for label, bucket in per_label.items():
+        if label not in labels:
+            raise ValueError(
+                "gate field 'calibration_stats' 'per_label' key "
+                f"{label!r} is not one of the gate 'labels'"
+            )
+        if not isinstance(bucket, dict):
+            raise ValueError(
+                "gate field 'calibration_stats' 'per_label' entry "
+                f"{label!r} must be an object"
+            )
+        bucket_known = {"n", "coverage", "emit_rate", "selective_error"}
+        bucket_unknown = sorted(set(bucket) - bucket_known, key=repr)
+        if bucket_unknown:
+            raise ValueError(
+                "gate field 'calibration_stats' 'per_label' entry "
+                f"{label!r} has unknown key(s): "
+                + ", ".join(repr(key) for key in bucket_unknown)
+            )
+        if "n" in bucket:
+            check_count(f" 'per_label' entry {label!r}", bucket["n"])
+        for key in ("coverage", "emit_rate"):
+            if key in bucket:
+                check_rate(f" 'per_label' entry {label!r}", key, bucket[key])
+        if "selective_error" in bucket:
+            check_rate(
+                f" 'per_label' entry {label!r}", "selective_error",
+                bucket["selective_error"], nullable=True,
+            )
+
+
 def _validate_gate_fields(data):
     """Check required gate fields and their basic types.
 
@@ -325,6 +422,7 @@ def _validate_gate_fields(data):
     for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
         if not isinstance(data.get(key, {}), dict):
             raise ValueError(f"gate field {key!r} must be an object")
+    _validate_calibration_stats(data.get("calibration_stats", {}), seen_labels)
     for label, qhat in data.get("per_label_qhat", {}).items():
         if qhat is not None and not (_is_number(qhat) and math.isfinite(qhat)):
             raise ValueError(

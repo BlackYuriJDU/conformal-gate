@@ -1527,6 +1527,57 @@ class GateValidationTests(unittest.TestCase):
         self.assertIsNone(small["qhat"])
         self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
 
+    def test_calibration_stats_contents_validated(self):
+        cases = {
+            "bogus key": {"bogus": 1},
+            "coverage out of range": {"coverage": 7},
+            "wrong-typed rate": {"emit_rate": "high"},
+            "bool count": {"n": True},
+            "alpha out of range": {"alpha": 1.5},
+            "set size too large": {"mean_prediction_set_size": 99},
+            "unknown per-label key": {"per_label": {"nope": {"n": 1}}},
+            "per-label rate out of range": {
+                "per_label": {"correct": {"n": 1, "coverage": 2}}
+            },
+        }
+        for label, stats in cases.items():
+            with self.subTest(label=label):
+                data = self._valid()
+                data["calibration_stats"] = stats
+                with self.assertRaisesRegex(ValueError, "'calibration_stats'"):
+                    Gate.from_dict(data)
+        data = self._valid()
+        data["calibration_stats"] = {"bogus": 1}
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_stats'", err)
+
+        # Controls: calibrate-written stats round-trip in /1, /2, /3;
+        # absent/empty stats still load.
+        probs_records = [
+            {"probs": {"A": 0.9, "B": 0.1}, "label": "A"} for _ in range(30)
+        ]
+        gates = (
+            self._valid(),
+            calibrate(probs_records, alpha=0.2, class_conditional=True).to_dict(),
+            calibrate(
+                [{**rec, "weight": 1.0} for rec in probs_records],
+                alpha=0.2, weighted=True,
+            ).to_dict(),
+        )
+        for gate_dict in gates:
+            with self.subTest(format=gate_dict["format"]):
+                gate_dict = json.loads(json.dumps(gate_dict))
+                self.assertEqual(Gate.from_dict(gate_dict).to_dict(), gate_dict)
+        for mutate in (
+            lambda d: d.update(calibration_stats={}),
+            lambda d: d.pop("calibration_stats"),
+        ):
+            data = self._valid()
+            mutate(data)
+            self.assertEqual(Gate.from_dict(data).calibration_stats, {})
+
     def test_format_and_class_conditional_must_agree(self):
         marginal = self._valid()
         mondrian = calibrate(

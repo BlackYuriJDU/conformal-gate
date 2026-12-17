@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.20] - 2026-12-17
+
+### Fixed
+- Gate loading now validates `calibration_stats` contents: known
+  keys only, rates/coverage finite and in [0, 1], counts positive
+  integers, `per_label` entries keyed by gate labels with the same
+  checks. Rejections name `calibration_stats` and the bad key; the
+  CLI exits 1 with nothing on stdout. Calibrate-written gates in
+  formats /1, /2, /3 round-trip unchanged, and absent/empty stats
+  still load. Closes #60.
+
 ## [0.22.19] - 2026-12-17
 
 ### Fixed
