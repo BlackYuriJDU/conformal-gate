@@ -1045,6 +1045,40 @@ class GateValidationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, repr(key)):
                         Gate.from_dict(data)
 
+    def test_non_finite_numbers_rejected(self):
+        # Python's json accepts NaN/Infinity literals; infinite qhat is
+        # stored as null, so a non-finite literal is a hand-edit error.
+        cases = {
+            "qhat": [float("nan"), float("inf"), float("-inf")],
+            "alpha": [float("nan"), float("inf")],
+            "calibration_top_prob_mean": [float("nan"), float("inf")],
+        }
+        for key, values in cases.items():
+            for value in values:
+                data = self._valid()
+                data[key] = value
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, repr(key)):
+                        Gate.from_dict(json.loads(json.dumps(data)))
+        data = self._valid()
+        data["calibration_top_prob_quantiles"][50] = float("nan")
+        with self.assertRaisesRegex(ValueError, "'calibration_top_prob_quantiles'"):
+            Gate.from_dict(json.loads(json.dumps(data)))
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        mondrian["per_label_qhat"]["A"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "'per_label_qhat'"):
+            Gate.from_dict(json.loads(json.dumps(mondrian)))
+
+    def test_cli_nan_qhat_gate_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["qhat"] = float("nan")
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'qhat'", err)
+
     def test_non_object_gate_rejected(self):
         with self.assertRaisesRegex(ValueError, "JSON object"):
             Gate.from_dict(["conformal-gate/1"])

@@ -189,22 +189,36 @@ def _validate_gate_fields(data):
     n = data["n_calibration"]
     if not isinstance(n, int) or isinstance(n, bool) or n < 0:
         raise ValueError(f"gate field 'n_calibration' must be a non-negative integer, got {n!r}")
-    if data["qhat"] is not None and not _is_number(data["qhat"]):
-        raise ValueError(f"gate field 'qhat' must be null or a number, got {data['qhat']!r}")
+    # Infinite qhat is stored as null; a literal NaN/Infinity in the
+    # file (which Python's json accepts) is a hand-edit error, and NaN
+    # comparisons are always false, so it must fail here, not decide.
+    if data["qhat"] is not None and not (_is_number(data["qhat"]) and math.isfinite(data["qhat"])):
+        raise ValueError(f"gate field 'qhat' must be null or a finite number, got {data['qhat']!r}")
     if data["mode"] not in ("score", "probs"):
         raise ValueError(f"gate field 'mode' must be 'score' or 'probs', got {data['mode']!r}")
     if not isinstance(data["labels"], list):
         raise ValueError("gate field 'labels' must be a list")
-    if not _is_number(data["calibration_top_prob_mean"]):
-        raise ValueError("gate field 'calibration_top_prob_mean' must be a number")
+    mean = data["calibration_top_prob_mean"]
+    if not (_is_number(mean) and math.isfinite(mean)):
+        raise ValueError(f"gate field 'calibration_top_prob_mean' must be a finite number, got {mean!r}")
     quantiles = data["calibration_top_prob_quantiles"]
-    if not isinstance(quantiles, list) or not all(_is_number(q) for q in quantiles):
-        raise ValueError("gate field 'calibration_top_prob_quantiles' must be a list of numbers")
+    if not isinstance(quantiles, list) or not all(
+        _is_number(q) and math.isfinite(q) for q in quantiles
+    ):
+        raise ValueError(
+            "gate field 'calibration_top_prob_quantiles' must be a list of finite numbers"
+        )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
     for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
         if not isinstance(data.get(key, {}), dict):
             raise ValueError(f"gate field {key!r} must be an object")
+    for label, qhat in data.get("per_label_qhat", {}).items():
+        if qhat is not None and not (_is_number(qhat) and math.isfinite(qhat)):
+            raise ValueError(
+                f"gate field 'per_label_qhat' entry {label!r} must be null "
+                f"or a finite number, got {qhat!r}"
+            )
 
 
 @dataclass

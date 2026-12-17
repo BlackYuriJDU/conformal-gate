@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.2] - 2026-12-16
+
+### Fixed
+- Non-finite numbers in a gate file are now rejected on load.
+  Python's `json` accepts `NaN`/`Infinity` literals, so a
+  hand-edited gate with `"qhat": NaN` loaded cleanly and then
+  decided with always-false NaN comparisons. `qhat` (infinite is
+  stored as null), `calibration_top_prob_mean`, each
+  `calibration_top_prob_quantiles` entry, and each
+  `per_label_qhat` entry must now be finite when present; the
+  `ValueError` names the field and the CLI exits 1 with nothing
+  on stdout, like any other bad gate. Closes #32. 2 more tests
+  (105 total).
+
 ## [0.22.1] - 2026-12-16
 
 ### Fixed
