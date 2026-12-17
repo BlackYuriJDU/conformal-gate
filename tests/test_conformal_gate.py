@@ -1260,12 +1260,14 @@ class GateValidationTests(unittest.TestCase):
             with self.subTest(field="per_label_qhat", bad=bad):
                 with self.assertRaisesRegex(ValueError, "'per_label_qhat'.*'A'.*\\[0, 1\\]"):
                     Gate.from_dict(mondrian)
-        # Boundaries 0 and 1 load, and null (infinite) still loads.
+        # Boundaries 0 and 1 load, and null (infinite) still loads
+        # when the calibration is too small for alpha.
         data = self._valid()
         for ok in (0, 1):
             data["qhat"] = ok
             data["tau"] = 1.0 - ok
             self.assertEqual(Gate.from_dict(data).qhat, ok)
+        data["n_calibration"] = 8
         data["qhat"] = None
         data["tau"] = None
         self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
@@ -1695,6 +1697,100 @@ class GateValidationTests(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn("error:", err)
                 self.assertIn("'bogus_field'", err)
+                self.assertNotIn("Traceback", err)
+
+    def test_null_qhat_needs_calibration_too_small_for_alpha(self):
+        # Converse of the finite-qhat check: at or above
+        # ceil(1/alpha) - 1 records calibration always writes a
+        # finite threshold, so a null (always-abstain) qhat there is
+        # a hand-edit or corruption.
+        data = self._valid()  # alpha=0.1, n=200, minimum n is 9
+        for bad_n in (9, 200):
+            bad = dict(data, n_calibration=bad_n, qhat=None, tau=None)
+            with self.subTest(n_calibration=bad_n):
+                with self.assertRaisesRegex(
+                    ValueError, "'qhat'.*'n_calibration'.*'alpha'"
+                ):
+                    Gate.from_dict(bad)
+        # Controls: below the minimum a null qhat still loads and
+        # always abstains; at the boundary a finite qhat loads.
+        small = dict(data, n_calibration=8, qhat=None, tau=None)
+        self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
+        tiny = calibrate(
+            [{"score": 0.9, "correct": True}] * 3, alpha=0.1
+        ).to_dict()
+        self.assertIsNone(tiny["qhat"])
+        self.assertEqual(
+            Gate.from_dict(tiny).decide_record({"score": 0.99})["decision"],
+            "abstain",
+        )
+        boundary = dict(data, n_calibration=9)
+        self.assertEqual(Gate.from_dict(boundary).n_calibration, 9)
+        # Mondrian mirror: pooled null on /2, and null per-label
+        # entries whose per-label counts guarantee finite thresholds.
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 100
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 100,
+            alpha=0.1,
+            class_conditional=True,
+        ).to_dict()
+        with self.assertRaisesRegex(ValueError, "'qhat'"):
+            Gate.from_dict(dict(mondrian, qhat=None, tau=None))
+        for null_labels in ({"A": None, "B": mondrian["per_label_qhat"]["B"]},
+                            {"A": None, "B": None}):
+            bad = dict(mondrian, per_label_qhat=null_labels)
+            with self.subTest(per_label_qhat=null_labels):
+                with self.assertRaisesRegex(
+                    ValueError, "'per_label_qhat'.*'A'.*'per_label_n'"
+                ):
+                    Gate.from_dict(bad)
+        # A label with too few records keeps its null threshold and
+        # loads, alongside a finite pooled and per-label threshold.
+        sparse = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 100
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 3,
+            alpha=0.1,
+            class_conditional=True,
+        ).to_dict()
+        self.assertIsNone(sparse["per_label_qhat"]["B"])
+        self.assertTrue(math.isinf(Gate.from_dict(sparse).per_label_qhat["B"]))
+        # Weighted /3 gates keep qhat/tau null at any size by design.
+        weighted = calibrate(
+            [{"score": i / 200, "correct": True, "weight": 1}
+             for i in range(1, 201)],
+            alpha=0.1,
+            weighted=True,
+        ).to_dict()
+        self.assertEqual(
+            (weighted["qhat"], weighted["tau"], weighted["n_calibration"]),
+            (None, None, 200),
+        )
+        # Valid gates of each format round-trip unchanged.
+        for valid in (data, mondrian, weighted):
+            with self.subTest(format=valid["format"]):
+                self.assertEqual(Gate.from_dict(valid).to_dict(), valid)
+
+    def test_cli_null_qhat_exits_1_with_empty_stdout(self):
+        pooled = dict(self._valid(), qhat=None, tau=None)
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 100
+            + [{"probs": {"A": 0.1, "B": 0.9}, "label": "B"}] * 100,
+            alpha=0.1,
+            class_conditional=True,
+        ).to_dict()
+        per_label = dict(mondrian, per_label_qhat={"A": None, "B": None})
+        cases = (
+            (pooled, "'qhat'", ["decide", "--score", "0.99"]),
+            (pooled, "'qhat'", ["inspect"]),
+            (per_label, "'per_label_qhat'", ["inspect"]),
+        )
+        for bad, field, argv in cases:
+            with self.subTest(field=field, cmd=argv[0]):
+                code, out, err = self._cli(argv, bad)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("error:", err)
+                self.assertIn(field, err)
                 self.assertNotIn("Traceback", err)
 
     def test_cli_bad_gate_exits_1_with_empty_stdout(self):

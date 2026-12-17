@@ -337,12 +337,26 @@ def _validate_gate_fields(data):
     # size supports alpha (conformal_quantile is infinite below
     # ceil(1/alpha) - 1 records). A finite qhat under that size is a
     # hand-edit claiming coverage the calibration set cannot back.
+    # The converse holds too: at or above that size the threshold is
+    # always finite, so a null (infinite, always-abstain) qhat there
+    # is a hand-edit or corruption. Weighted (/3) gates are exempt:
+    # they carry no fixed threshold by design, at any size.
     min_n = math.ceil(1.0 / alpha) - 1
     if data["qhat"] is not None and n < min_n:
         raise ValueError(
             f"gate field 'qhat' is finite but 'n_calibration' ({n}) is "
             f"below the minimum {min_n} for 'alpha' ({alpha}); a finite "
             "threshold needs at least ceil(1/alpha) - 1 calibration records"
+        )
+    if (
+        data["qhat"] is None
+        and n >= min_n
+        and data.get("format") != "conformal-gate/3"
+    ):
+        raise ValueError(
+            f"gate field 'qhat' is null but 'n_calibration' ({n}) is "
+            f"at or above the minimum {min_n} for 'alpha' ({alpha}); "
+            "calibration at that size always writes a finite threshold"
         )
     for label, qhat in data.get("per_label_qhat", {}).items():
         count = data.get("per_label_n", {}).get(label)
@@ -351,6 +365,19 @@ def _validate_gate_fields(data):
                 f"gate field 'per_label_qhat' entry {label!r} is finite "
                 f"but 'per_label_n' entry {label!r} ({count}) is below "
                 f"the minimum {min_n} for 'alpha' ({alpha})"
+            )
+        if (
+            qhat is None
+            and isinstance(count, int)
+            and count >= min_n
+            and data.get("format") == "conformal-gate/2"
+        ):
+            raise ValueError(
+                f"gate field 'per_label_qhat' entry {label!r} is null "
+                f"but 'per_label_n' entry {label!r} ({count}) is at or "
+                f"above the minimum {min_n} for 'alpha' ({alpha}); "
+                "calibration at that size always writes a finite "
+                "per-label threshold"
             )
     class_conditional = data.get("class_conditional", False)
     if not isinstance(class_conditional, bool):
