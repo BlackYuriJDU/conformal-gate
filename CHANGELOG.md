@@ -3,6 +3,16 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- On class-conditional (Mondrian) gates, `Gate.from_dict` now rejects
+  `per_label_qhat` or `per_label_n` maps whose key set differs from
+  `labels` (extra or missing keys) with a `ValueError` naming the
+  field and offending label(s), and the CLI exits 1 with nothing on
+  stdout like any other bad gate. Valid /1, /2 (matching keys), and
+  /3 gates load unchanged. Closes #37. 2 more tests (111 total).
+
 ## [0.22.4] - 2026-12-16
 
 ### Fixed
