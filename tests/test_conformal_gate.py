@@ -1647,6 +1647,56 @@ class GateValidationTests(unittest.TestCase):
                 self.assertIn("'tau'", err)
                 self.assertNotIn("Traceback", err)
 
+    def test_unknown_top_level_fields_rejected_each_format(self):
+        gates = [
+            calibrate(simulated_judge_records(200, seed=3), alpha=0.1),
+            calibrate(
+                [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20
+                + [{"probs": {"A": 0.2, "B": 0.8}, "label": "B"}] * 20,
+                alpha=0.1, class_conditional=True,
+            ),
+            calibrate(
+                [{"score": i / 20, "correct": True, "weight": 1}
+                 for i in range(1, 20)],
+                alpha=0.1, weighted=True,
+            ),
+        ]
+        self.assertEqual(
+            [gate.to_dict()["format"] for gate in gates],
+            ["conformal-gate/1", "conformal-gate/2", "conformal-gate/3"],
+        )
+        for gate in gates:
+            data = gate.to_dict()
+            with self.subTest(format=data["format"]):
+                # Control: a valid gate of each format round-trips,
+                # including per-label fields on /2 and the
+                # weighted-only fields on /3.
+                self.assertEqual(Gate.from_dict(data).to_dict(), data)
+                with self.assertRaisesRegex(ValueError, "'bogus_field'"):
+                    Gate.from_dict(dict(data, bogus_field=123))
+                with self.assertRaisesRegex(
+                    ValueError, "'bogus_field'.*'tau2'|'tau2'.*'bogus_field'"
+                ):
+                    Gate.from_dict(dict(data, bogus_field=123, tau2=0.5))
+        # Weighted-only fields are unknown-for-format on /1 and /2.
+        for gate in gates[:2]:
+            data = gate.to_dict()
+            for key in ("weighted_scores", "calibration_weights"):
+                with self.subTest(format=data["format"], field=key):
+                    with self.assertRaisesRegex(ValueError, repr(key)):
+                        Gate.from_dict(dict(data, **{key: []}))
+
+    def test_cli_unknown_field_exits_1_with_empty_stdout(self):
+        bad = dict(self._valid(), bogus_field=123)
+        for argv in (["decide", "--score", "0.97"], ["inspect"]):
+            with self.subTest(cmd=argv[0]):
+                code, out, err = self._cli(argv, bad)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("error:", err)
+                self.assertIn("'bogus_field'", err)
+                self.assertNotIn("Traceback", err)
+
     def test_cli_bad_gate_exits_1_with_empty_stdout(self):
         bad_alpha = self._valid()
         bad_alpha["alpha"] = "x"

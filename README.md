@@ -251,7 +251,12 @@ once under its true label; a mismatch is rejected on load. Pooled
 non-class-conditional gate is rejected on load. A non-null `tau`
 must also match `1 - qhat` (within 6-decimal rounding), and `tau`
 must be `null` (or absent) when `qhat` is `null`; a mismatched `tau`
-is rejected on load instead of being silently ignored.
+is rejected on load instead of being silently ignored. Unknown
+top-level fields are rejected on load too, naming the offending
+key(s): `calibrate` never writes them, so an extra key means a
+hand-edited or corrupted gate. The weighted-only fields
+(`weighted_scores`, `calibration_weights`) are known only on `/3`;
+a `/1` or `/2` gate carrying them is rejected as unknown-for-format.
 
 ## How it works
 

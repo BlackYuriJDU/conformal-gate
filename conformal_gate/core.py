@@ -179,6 +179,28 @@ def _validate_gate_fields(data):
     exit 1) instead of with a ``KeyError`` traceback or a string
     threshold that only breaks later.
     """
+    # calibrate never writes fields outside the format's set, so an
+    # unknown top-level key is a hand-edit or corruption: a typo'd
+    # extra key like 'tau2' would otherwise load clean and decide as
+    # if it were not there. The weighted-only fields are known only
+    # on /3; a /1 or /2 gate carrying them is unknown-for-format,
+    # since those formats never apply them.
+    known = {
+        "format", "alpha", "n_calibration", "qhat", "tau", "mode",
+        "labels", "calibration_top_prob_mean",
+        "calibration_top_prob_quantiles", "calibration_stats",
+        "warnings", "class_conditional", "per_label_qhat",
+        "per_label_n",
+    }
+    if data.get("format") == "conformal-gate/3":
+        known.update(("weighted_scores", "calibration_weights"))
+    unknown = sorted(set(data) - known, key=repr)
+    if unknown:
+        raise ValueError(
+            f"gate has unknown field(s) for format "
+            f"{data.get('format')!r}: "
+            + ", ".join(repr(key) for key in unknown)
+        )
     for key in ("alpha", "n_calibration", "qhat", "mode", "labels",
                 "calibration_top_prob_mean", "calibration_top_prob_quantiles"):
         if key not in data:

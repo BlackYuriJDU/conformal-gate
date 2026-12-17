@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [0.22.17] - 2026-12-17
+
+### Fixed
+- Gate loading now rejects unknown top-level fields for all three
+  formats (`conformal-gate/1`, `/2`, `/3`) instead of silently
+  ignoring them. The `ValueError` names the unknown key(s), and the
+  CLI exits 1 with nothing on stdout. The weighted-only fields
+  (`weighted_scores`, `calibration_weights`) are known only on
+  `/3`, so a `/1` or `/2` gate carrying them is rejected as
+  unknown-for-format. Valid gates of each format round-trip
+  unchanged, including per-label fields on `/2` and weighted-only
+  fields on `/3`. Closes #56. 2 more tests (136 total).
+
 ## [0.22.16] - 2026-12-17
 
 ### Fixed
