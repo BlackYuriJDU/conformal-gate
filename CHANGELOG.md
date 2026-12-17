@@ -3,7 +3,7 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
-## [Unreleased]
+## [0.22.7] - 2026-12-17
 
 ### Fixed
 - `calibration_top_prob_mean` and `calibration_top_prob_quantiles`
