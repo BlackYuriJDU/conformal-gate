@@ -1088,6 +1088,40 @@ class GateValidationTests(unittest.TestCase):
         data["labels"] = ["A", "B"]
         self.assertEqual(Gate.from_dict(data).labels, ["A", "B"])
 
+    def test_qhat_outside_unit_interval_rejected(self):
+        # qhat is a quantile of 1 - p(label); outside [0, 1] the entry
+        # threshold 1 - qhat admits everything (qhat > 1) or nothing
+        # (qhat < 0).
+        for bad in (-0.1, 1.5):
+            data = self._valid()
+            data["qhat"] = bad
+            with self.subTest(field="qhat", bad=bad):
+                with self.assertRaisesRegex(ValueError, "'qhat'.*\\[0, 1\\]"):
+                    Gate.from_dict(data)
+        mondrian = calibrate(
+            [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
+        ).to_dict()
+        for bad in (-0.1, 1.5):
+            mondrian["per_label_qhat"]["A"] = bad
+            with self.subTest(field="per_label_qhat", bad=bad):
+                with self.assertRaisesRegex(ValueError, "'per_label_qhat'.*'A'.*\\[0, 1\\]"):
+                    Gate.from_dict(mondrian)
+        # Boundaries 0 and 1 load, and null (infinite) still loads.
+        data = self._valid()
+        for ok in (0, 1):
+            data["qhat"] = ok
+            self.assertEqual(Gate.from_dict(data).qhat, ok)
+        data["qhat"] = None
+        self.assertTrue(math.isinf(Gate.from_dict(data).qhat))
+
+    def test_cli_qhat_out_of_range_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["qhat"] = 1.5
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'qhat'", err)
+
     def test_cli_duplicate_labels_gate_exits_1_with_empty_stdout(self):
         data = self._valid()
         data["labels"] = ["A", "A"]

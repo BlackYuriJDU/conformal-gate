@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Finite `qhat` and `per_label_qhat` values outside [0, 1] are now
+  rejected on load. `qhat` is a quantile of `1 - p(label)`, so a
+  finite value always lies in [0, 1]; `null` (infinite) still loads.
+  A negative value made the entry threshold `1 - qhat` exceed 1 so
+  nothing entered the prediction set, and a value above 1 admitted
+  everything -- a hand-edit error that previously loaded silently.
+  The `ValueError` names the field (and the label for per-label
+  entries) and the CLI exits 1 with nothing on stdout, like any
+  other bad gate. Boundaries 0 and 1 load unchanged, as do valid
+  /1, /2 and /3 gates. Closes #39. 2 more tests (113 total).
+
 ## [0.22.5] - 2026-12-16
 
 ### Fixed
