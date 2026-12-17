@@ -216,6 +216,15 @@ def _validate_gate_fields(data):
         if label in seen_labels:
             raise ValueError(f"gate field 'labels' contains duplicate label {label!r}")
         seen_labels.add(label)
+    if data["mode"] == "score" and data["labels"] != list(SCORE_LABELS):
+        # Score mode always calibrates over SCORE_LABELS and decide only
+        # ever emits one of them; any other list is a hand-edit, and
+        # inspect / downstream label checks would then disagree with
+        # what decide actually emits.
+        raise ValueError(
+            f"gate fields 'mode' and 'labels' disagree: mode 'score' requires "
+            f"'labels' {list(SCORE_LABELS)!r}, got {data['labels']!r}"
+        )
     mean = data["calibration_top_prob_mean"]
     if not (_is_number(mean) and math.isfinite(mean)):
         raise ValueError(f"gate field 'calibration_top_prob_mean' must be a finite number, got {mean!r}")
