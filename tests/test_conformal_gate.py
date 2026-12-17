@@ -1045,6 +1045,28 @@ class GateValidationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, repr(key)):
                         Gate.from_dict(data)
 
+    def test_bad_entry_types_rejected(self):
+        cases = {
+            "labels": [[1, 2], ["A", None]],
+            "warnings": [[42], ["ok", True]],
+            "per_label_n": [{"A": "many"}, {"A": -1}, {"A": 1.5}, {"A": True}],
+        }
+        for key, values in cases.items():
+            for value in values:
+                data = self._valid()
+                data[key] = value
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, repr(key)):
+                        Gate.from_dict(data)
+
+    def test_cli_bad_labels_gate_exits_1_with_empty_stdout(self):
+        data = self._valid()
+        data["labels"] = [1, 2]
+        code, out, err = self._cli(["decide", "--score", "0.97"], data)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'labels'", err)
+
     def test_non_finite_numbers_rejected(self):
         # Python's json accepts NaN/Infinity literals; infinite qhat is
         # stored as null, so a non-finite literal is a hand-edit error.
