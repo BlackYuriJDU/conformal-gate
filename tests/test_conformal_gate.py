@@ -1633,6 +1633,40 @@ class GateValidationTests(unittest.TestCase):
             if key == "emit_rate":
                 data["calibration_stats"].pop("abstain_rate", None)
             Gate.from_dict(data)
+        # Per-label bucket selective/emit invariant (#65).
+        for upd in (
+            dict(emit_rate=0.5, selective_error=None),
+            dict(emit_rate=0, selective_error=0.2),
+        ):
+            data = self._valid()
+            label, bucket = next(
+                iter(data["calibration_stats"]["per_label"].items()))
+            bucket.update(upd)
+            with self.assertRaisesRegex(ValueError, "'selective_error'"):
+                Gate.from_dict(data)
+            code, out, err = self._cli(["inspect"], data)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+            self.assertIn("'calibration_stats'", err)
+            self.assertIn(repr(label), err)
+            self.assertIn("'emit_rate'", err)
+        # Controls: bucket abstaining on everything (null selective,
+        # emit 0), and buckets missing either field, still load.
+        for upd in (
+            dict(emit_rate=0, selective_error=None),
+            dict(emit_rate=0.5, selective_error=0.2),
+        ):
+            data = self._valid()
+            bucket = next(
+                iter(data["calibration_stats"]["per_label"].values()))
+            bucket.update(upd)
+            Gate.from_dict(data)
+        for key in ("selective_error", "emit_rate"):
+            data = self._valid()
+            bucket = next(
+                iter(data["calibration_stats"]["per_label"].values()))
+            bucket.pop(key)
+            Gate.from_dict(data)
         # Controls: stats without n or without per_label still load.
         for mutate in (
             lambda s: s.pop("n"),

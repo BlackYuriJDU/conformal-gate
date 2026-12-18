@@ -322,6 +322,26 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                 f" 'per_label' entry {label!r}", "selective_error",
                 bucket["selective_error"], nullable=True,
             )
+        # Same invariant as the top level, per bucket: evaluate()
+        # writes bucket selective_error as emitted_wrong/emitted for
+        # that label, null only when the bucket emitted nothing.
+        if "selective_error" in bucket and "emit_rate" in bucket:
+            selective = bucket["selective_error"]
+            emit = bucket["emit_rate"]
+            if selective is None and emit != 0:
+                raise ValueError(
+                    "gate field 'calibration_stats' 'per_label' entry "
+                    f"{label!r} 'selective_error' is null but "
+                    f"'emit_rate' is {emit!r} "
+                    "(null only when nothing emitted)"
+                )
+            if selective is not None and emit == 0:
+                raise ValueError(
+                    "gate field 'calibration_stats' 'per_label' entry "
+                    f"{label!r} 'selective_error' is {selective!r} "
+                    "but 'emit_rate' is 0 "
+                    "(undefined when nothing emitted)"
+                )
     # evaluate() groups calibration records by true label, so bucket
     # counts always sum to stats n; a missing label bucket is
     # legitimate (score mode may carry only "correct"), the sum is
