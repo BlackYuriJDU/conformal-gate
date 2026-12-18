@@ -267,7 +267,9 @@ a `/1` or `/2` gate carrying them is rejected as unknown-for-format.
 The in-sample `calibration_stats` block is validated the same way:
 known keys only, rates in `[0, 1]`, `alpha`/`n` matching the gate,
 `per_label` bucket counts summing to the stats `n` (a missing
-label bucket is legitimate; only the sum is invariant), and
+label bucket is legitimate; only the sum is invariant), `per_label`
+n-weighted `emit_rate` matching the top-level `emit_rate` (within
+6-decimal rounding slack), and
 `selective_error` null exactly when `emit_rate` is 0, at the top
 level and in every `per_label` bucket.
 
