@@ -1589,8 +1589,8 @@ class GateValidationTests(unittest.TestCase):
         for mutate in (
             lambda s: s.pop("abstain_rate"),
             lambda s: s.pop("emit_rate"),
-            lambda s: s.update(emit_rate=0.333333, abstain_rate=0.666667,
-                           selective_error=0.0, marginal_emitted_error=0.0),
+            lambda s: (s.pop("per_label", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
+                           selective_error=0.0, marginal_emitted_error=0.0)),
         ):
             data = self._valid()
             mutate(data["calibration_stats"])
@@ -1625,6 +1625,7 @@ class GateValidationTests(unittest.TestCase):
                  marginal_emitted_error=0),
         ):
             data = self._valid()
+            data["calibration_stats"].pop("per_label", None)
             data["calibration_stats"].update(upd)
             Gate.from_dict(data)
         for key in ("selective_error", "emit_rate", "marginal_emitted_error"):
@@ -1657,6 +1658,7 @@ class GateValidationTests(unittest.TestCase):
             dict(emit_rate=0.5, selective_error=0.2),
         ):
             data = self._valid()
+            data["calibration_stats"].pop("emit_rate", None)
             bucket = next(
                 iter(data["calibration_stats"]["per_label"].values()))
             bucket.update(upd)
@@ -1667,6 +1669,44 @@ class GateValidationTests(unittest.TestCase):
                 iter(data["calibration_stats"]["per_label"].values()))
             bucket.pop(key)
             Gate.from_dict(data)
+        # Per-label n-weighted emit_rate reconciliation with top-level emit_rate (#66).
+        data = self._valid()
+        stats = data["calibration_stats"]
+        buckets = list(stats["per_label"].values())
+        if len(buckets) >= 2:
+            half = stats["n"] // 2
+            buckets[0]["n"] = half
+            buckets[0]["emit_rate"] = 0.5
+            buckets[0]["selective_error"] = 0.0
+            buckets[1]["n"] = stats["n"] - half
+            buckets[1]["emit_rate"] = 1.0
+            buckets[1]["selective_error"] = 0.0
+            for extra in buckets[2:]:
+                extra["n"] = 0
+                extra["emit_rate"] = 0.0
+                extra["selective_error"] = None
+            stats["emit_rate"] = 1.0
+            stats["abstain_rate"] = 0.0
+            stats["selective_error"] = 0.0
+            stats["marginal_emitted_error"] = 0.0
+            with self.assertRaisesRegex(ValueError, "per_label"):
+                Gate.from_dict(data)
+            code, out, err = self._cli(["inspect"], data)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+            self.assertIn("'calibration_stats'", err)
+            self.assertIn("'per_label'", err)
+            self.assertIn("'emit_rate'", err)
+            # Controls: missing bucket n/emit_rate or missing stats n/emit_rate still load.
+            for mutate in (
+                lambda d: d["calibration_stats"].pop("emit_rate"),
+                lambda d: d["calibration_stats"].pop("n"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("emit_rate"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("n"),
+            ):
+                ctrl = json.loads(json.dumps(data))
+                mutate(ctrl)
+                Gate.from_dict(ctrl)
         # Controls: stats without n or without per_label still load.
         for mutate in (
             lambda s: s.pop("n"),

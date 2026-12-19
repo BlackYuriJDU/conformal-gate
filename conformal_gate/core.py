@@ -358,6 +358,28 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                 f"must sum to 'calibration_stats' 'n' ({stats['n']}), "
                 f"got {per_label_total}"
             )
+        # evaluate() writes top-level emit_rate as emitted/n and each
+        # bucket's emit_rate as bucket_emitted/bucket_n over the same
+        # records, so the n-weighted average of bucket emit rates
+        # equals the top-level emit_rate within 6-decimal rounding.
+        if (
+            "emit_rate" in stats
+            and stats["n"] > 0
+            and all("emit_rate" in bucket for bucket in per_label.values())
+        ):
+            weighted_emit = (
+                sum(
+                    bucket["n"] * bucket["emit_rate"]
+                    for bucket in per_label.values()
+                )
+                / stats["n"]
+            )
+            if abs(weighted_emit - stats["emit_rate"]) > 2e-6:
+                raise ValueError(
+                    "gate field 'calibration_stats' 'per_label' n-weighted "
+                    f"'emit_rate' ({weighted_emit:.6f}) must match top-level "
+                    f"'emit_rate' ({stats['emit_rate']!r})"
+                )
 
 
 def _validate_gate_fields(data):
