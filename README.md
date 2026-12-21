@@ -269,7 +269,9 @@ known keys only, rates in `[0, 1]`, `alpha`/`n` matching the gate,
 `per_label` bucket counts summing to the stats `n` (a missing
 label bucket is legitimate; only the sum is invariant), `per_label`
 n-weighted `emit_rate` and `coverage` matching the top-level
-values (within 6-decimal rounding slack), and
+values (within 6-decimal rounding slack), `per_label`
+emitted-weighted `selective_error` (weights `n * emit_rate`)
+matching the top-level `selective_error`, and
 `selective_error` null exactly when `emit_rate` is 0, at the top
 level and in every `per_label` bucket.
 

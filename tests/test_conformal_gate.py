@@ -1745,6 +1745,63 @@ class GateValidationTests(unittest.TestCase):
                 ctrl = json.loads(json.dumps(data))
                 mutate(ctrl)
                 Gate.from_dict(ctrl)
+        # Per-label emitted-weighted selective_error reconciliation (#69).
+        data = self._valid()
+        stats = data["calibration_stats"]
+        buckets = list(stats["per_label"].values())
+        if len(buckets) >= 2 and stats["selective_error"] is not None:
+            # Buckets stay consistent with every other check; only the
+            # top-level selective_error claims more than they back.
+            claimed = round(stats["selective_error"] + 0.05, 6)
+            stats["selective_error"] = claimed
+            stats["marginal_emitted_error"] = round(claimed * stats["emit_rate"], 6)
+            with self.assertRaisesRegex(ValueError, "per_label"):
+                Gate.from_dict(data)
+            code, out, err = self._cli(["inspect"], data)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+            self.assertIn("'calibration_stats'", err)
+            self.assertIn("'per_label'", err)
+            self.assertIn("'selective_error'", err)
+            # Controls: a bucket missing n, emit_rate or selective_error,
+            # and stats with no top-level selective_error, still load.
+            for mutate in (
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("n"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("emit_rate"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("selective_error"),
+                lambda d: d["calibration_stats"].pop("selective_error"),
+            ):
+                ctrl = json.loads(json.dumps(data))
+                mutate(ctrl)
+                Gate.from_dict(ctrl)
+        # Control: a bucket that emits nothing (null selective_error)
+        # does not count, and the rest still reconcile.
+        records = (
+            [{"probs": {"A": 0.95, "B": 0.05}, "label": "A"}] * 40
+            + [{"probs": {"A": 0.6, "B": 0.4}, "label": "B"}] * 10
+        )
+        gate_dict = json.loads(json.dumps(calibrate(records, alpha=0.2).to_dict()))
+        per_label = gate_dict["calibration_stats"]["per_label"]
+        self.assertIsNone(per_label["B"]["selective_error"])   # precondition
+        self.assertEqual(Gate.from_dict(gate_dict).to_dict(), gate_dict)
+        # Control: emitted-weighted, not n-weighted. A large bucket that
+        # emits little and a small one that emits all of its records.
+        data = self._valid()
+        stats = data["calibration_stats"]
+        buckets = list(stats["per_label"].values())
+        if len(buckets) == 2:
+            buckets[0].update(n=150, coverage=1.0, emit_rate=round(10 / 150, 6),
+                              selective_error=0.5)       # 10 emitted, 5 wrong
+            buckets[1].update(n=50, coverage=1.0, emit_rate=1.0,
+                              selective_error=0.1)       # 50 emitted, 5 wrong
+            stats.update(n=200, coverage=1.0, emit_rate=0.3, abstain_rate=0.7,
+                         selective_error=round(10 / 60, 6),
+                         marginal_emitted_error=round(10 / 200, 6))
+            Gate.from_dict(data)
+            stats["selective_error"] = round((0.5 * 150 + 0.1 * 50) / 200, 6)  # n-weighted: wrong
+            stats["marginal_emitted_error"] = round(stats["selective_error"] * 0.3, 6)
+            with self.assertRaisesRegex(ValueError, "selective_error"):
+                Gate.from_dict(data)
         # Controls: stats without n or without per_label still load.
         for mutate in (
             lambda s: s.pop("n"),
