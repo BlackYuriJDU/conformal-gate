@@ -1685,6 +1685,8 @@ class GateValidationTests(unittest.TestCase):
                 extra["n"] = 0
                 extra["emit_rate"] = 0.0
                 extra["selective_error"] = None
+            for bucket in buckets:
+                bucket["coverage"] = stats["coverage"]
             stats["emit_rate"] = 1.0
             stats["abstain_rate"] = 0.0
             stats["selective_error"] = 0.0
@@ -1702,6 +1704,42 @@ class GateValidationTests(unittest.TestCase):
                 lambda d: d["calibration_stats"].pop("emit_rate"),
                 lambda d: d["calibration_stats"].pop("n"),
                 lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("emit_rate"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("n"),
+            ):
+                ctrl = json.loads(json.dumps(data))
+                mutate(ctrl)
+                Gate.from_dict(ctrl)
+        # Per-label n-weighted coverage reconciliation (#68).
+        data = self._valid()
+        stats = data["calibration_stats"]
+        buckets = list(stats["per_label"].values())
+        if len(buckets) >= 2:
+            half = stats["n"] // 2
+            buckets[0]["n"] = half
+            buckets[0]["coverage"] = 0.5
+            buckets[1]["n"] = stats["n"] - half
+            buckets[1]["coverage"] = 0.5
+            for extra in buckets[2:]:
+                extra["n"] = 0
+                extra["coverage"] = 0.0
+            for bucket in buckets:
+                bucket["emit_rate"] = stats["emit_rate"]
+                bucket["selective_error"] = (
+                    None if stats["emit_rate"] == 0 else 0.0
+                )
+            stats["coverage"] = 1.0
+            with self.assertRaisesRegex(ValueError, "per_label"):
+                Gate.from_dict(data)
+            code, out, err = self._cli(["inspect"], data)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+            self.assertIn("'calibration_stats'", err)
+            self.assertIn("'per_label'", err)
+            self.assertIn("'coverage'", err)
+            for mutate in (
+                lambda d: d["calibration_stats"].pop("coverage"),
+                lambda d: d["calibration_stats"].pop("n"),
+                lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("coverage"),
                 lambda d: next(iter(d["calibration_stats"]["per_label"].values())).pop("n"),
             ):
                 ctrl = json.loads(json.dumps(data))

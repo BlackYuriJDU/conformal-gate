@@ -3,6 +3,20 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `calibration_stats` where every
+  `per_label` bucket carries `n` and `coverage`, bucket counts sum
+  to stats `n`, a top-level `coverage` is present, and the
+  n-weighted average of bucket `coverage` values differs from the
+  top-level `coverage` beyond 6-decimal rounding slack, naming
+  `calibration_stats`, `per_label`, and `coverage`; the CLI exits 1
+  with nothing on stdout. Calibrate-written gates in formats /1, /2,
+  /3 round-trip, and buckets missing `n` or `coverage`, stats
+  missing `n` or top-level `coverage`, and absent/empty stats still
+  load. Closes #68.
+
 ## [0.22.26] - 2026-12-18
 
 ### Fixed

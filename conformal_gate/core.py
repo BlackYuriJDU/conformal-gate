@@ -380,6 +380,27 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     f"'emit_rate' ({weighted_emit:.6f}) must match top-level "
                     f"'emit_rate' ({stats['emit_rate']!r})"
                 )
+        # Same reconciliation for coverage: evaluate() writes
+        # top-level coverage as covered/n and each bucket's coverage
+        # as bucket_covered/bucket_n over the same records.
+        if (
+            "coverage" in stats
+            and stats["n"] > 0
+            and all("coverage" in bucket for bucket in per_label.values())
+        ):
+            weighted_coverage = (
+                sum(
+                    bucket["n"] * bucket["coverage"]
+                    for bucket in per_label.values()
+                )
+                / stats["n"]
+            )
+            if abs(weighted_coverage - stats["coverage"]) > 2e-6:
+                raise ValueError(
+                    "gate field 'calibration_stats' 'per_label' n-weighted "
+                    f"'coverage' ({weighted_coverage:.6f}) must match "
+                    f"top-level 'coverage' ({stats['coverage']!r})"
+                )
 
 
 def _validate_gate_fields(data):
