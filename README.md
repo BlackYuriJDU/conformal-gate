@@ -273,7 +273,13 @@ values (within 6-decimal rounding slack), `per_label`
 emitted-weighted `selective_error` (weights `n * emit_rate`)
 matching the top-level `selective_error`, and
 `selective_error` null exactly when `emit_rate` is 0, at the top
-level and in every `per_label` bucket.
+level and in every `per_label` bucket. `coverage` must also fit what
+the emit numbers allow: every emitted-correct record is covered and
+no emitted-wrong one is, so
+`emit_rate * (1 - selective_error) <= coverage <= emit_rate * (1 - selective_error) + abstain_rate`
+(lower bound 0 when nothing emitted), within 6-decimal rounding
+slack, at the top level and per bucket (bucket abstain is
+`1 - emit_rate`); it is checked only when all three fields are present.
 
 ## How it works
 

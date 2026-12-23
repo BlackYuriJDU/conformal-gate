@@ -3,6 +3,21 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `calibration_stats` whose `coverage` lies
+  outside what `emit_rate` and `selective_error` allow:
+  `emit_rate * (1 - selective_error) <= coverage <= emit_rate *
+  (1 - selective_error) + abstain_rate` (lower bound 0 when nothing
+  emitted; `abstain_rate` defaults to `1 - emit_rate`), beyond
+  6-decimal rounding slack, naming `calibration_stats` and `coverage`;
+  the same check runs per `per_label` bucket (abstain `1 - emit_rate`),
+  naming `per_label` and the label. The CLI exits 1 with nothing on
+  stdout. Calibrate-written gates, including buckets that emit nothing,
+  coverage exactly at either bound, and stats or buckets missing any of
+  `coverage`, `emit_rate` or `selective_error` still load. Closes #71.
+
 ## [0.22.28] - 2026-12-22
 
 ### Fixed
