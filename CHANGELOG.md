@@ -3,6 +3,25 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `calibration_stats` where every
+  `per_label` bucket carries `n`, `emit_rate` and `selective_error`
+  (null when the bucket emitted nothing), the top level emitted
+  something, and the emitted-weighted average of bucket
+  `selective_error` values (weights `n * emit_rate`) differs from the
+  top-level `selective_error` beyond 6-decimal rounding, naming
+  `calibration_stats`, `per_label`, and `selective_error`; the CLI
+  exits 1 with nothing on stdout. Emitted and wrong counts are rebuilt
+  from the 6-decimal rates, so low-emit buckets don't need a loose
+  tolerance; a bucket too large for the rebuild to be exact is not
+  checked. Calibrate-written gates in formats /1, /2, /3 round-trip,
+  including buckets that emit nothing, and buckets missing `n`,
+  `emit_rate` or `selective_error`, stats with no top-level
+  `selective_error` or nothing emitted, and absent/empty stats still
+  load. Closes #69.
+
 ## [0.22.27] - 2026-12-20
 
 ### Fixed

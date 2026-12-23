@@ -401,6 +401,64 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     f"'coverage' ({weighted_coverage:.6f}) must match "
                     f"top-level 'coverage' ({stats['coverage']!r})"
                 )
+    # evaluate() writes top-level selective_error as
+    # emitted_wrong/emitted and each bucket's as
+    # bucket_emitted_wrong/bucket_emitted over the same records, so the
+    # emitted-weighted average of bucket selective_error values
+    # (weights n * emit_rate) equals the top-level value. The counts
+    # are rebuilt from the 6-decimal rates, which is exact while they
+    # round-trip; with a very large bucket where they don't, nothing
+    # is claimed.
+    if (
+        per_label
+        and stats.get("selective_error") is not None
+        and stats.get("emit_rate")  # the top level emitted something
+        and all(
+            {"n", "emit_rate", "selective_error"} <= set(bucket)
+            for bucket in per_label.values()
+        )
+    ):
+        emitted_total = wrong_total = 0
+        for bucket in per_label.values():
+            emitted = _count_from_rate(bucket["n"], bucket["emit_rate"])
+            if emitted is None:
+                break
+            wrong = 0
+            if emitted:
+                if bucket["selective_error"] is None:
+                    break
+                wrong = _count_from_rate(emitted, bucket["selective_error"])
+                if wrong is None:
+                    break
+            emitted_total += emitted
+            wrong_total += wrong
+        else:
+            if emitted_total:
+                weighted_selective = round(wrong_total / emitted_total, 6)
+                if abs(weighted_selective - stats["selective_error"]) > 1e-9:
+                    raise ValueError(
+                        "gate field 'calibration_stats' 'per_label' "
+                        "emitted-weighted 'selective_error' "
+                        f"({weighted_selective:.6f}) must match top-level "
+                        f"'selective_error' ({stats['selective_error']!r})"
+                    )
+
+
+def _count_from_rate(total, rate):
+    """The one integer count c with round(c / total, 6) == rate, else None.
+
+    calibrate writes rates rounded to 6 decimals; for totals below a
+    million exactly one count rounds back to the stored rate. Returns
+    None when no count or more than one count fits.
+    """
+    if not total:
+        return 0 if rate == 0 else None
+    guess = round(total * rate)
+    fits = [
+        count for count in (guess - 1, guess, guess + 1)
+        if 0 <= count <= total and round(count / total, 6) == rate
+    ]
+    return fits[0] if len(fits) == 1 else None
 
 
 def _validate_gate_fields(data):
