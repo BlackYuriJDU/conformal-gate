@@ -1529,6 +1529,104 @@ class GateValidationTests(unittest.TestCase):
         self.assertIsNone(small["qhat"])
         self.assertTrue(math.isinf(Gate.from_dict(small).qhat))
 
+    def test_coverage_checked_against_emit_bounds(self):
+        """#71: emitted-correct records are always covered and emitted-wrong
+        ones never, so emit*(1-sel) <= coverage <= emit*(1-sel) + abstain."""
+        def gate():
+            records = (
+                [{"probs": {"A": 0.95, "B": 0.05}, "label": "A"}] * 80
+                + [{"probs": {"A": 0.6, "B": 0.4}, "label": "B"}] * 20
+            )
+            data = json.loads(json.dumps(calibrate(records, alpha=0.2).to_dict()))
+            stats = data["calibration_stats"]
+            # The issue's repro shape: everything below is what calibrate()
+            # could have written, then coverage is hand-edited.
+            stats.update(coverage=1.0, emit_rate=0.8, abstain_rate=0.2,
+                         selective_error=0.0, marginal_emitted_error=0.0)
+            stats["per_label"] = {
+                "A": {"n": 80, "coverage": 1.0, "emit_rate": 1.0, "selective_error": 0.0},
+                "B": {"n": 20, "coverage": 1.0, "emit_rate": 0.0, "selective_error": None},
+            }
+            return data
+
+        Gate.from_dict(gate())   # precondition: the unedited gate loads
+        # Top level below the emitted-correct floor (0.8), with the buckets
+        # edited too so the n-weighted reconciliation still agrees.
+        data = gate()
+        data["calibration_stats"]["coverage"] = 0.5
+        for bucket in data["calibration_stats"]["per_label"].values():
+            bucket["coverage"] = 0.5
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'coverage'"):
+            Gate.from_dict(data)
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'coverage'", err)
+        # Top level above the ceiling: emit 0.5 with 20% wrong leaves
+        # 0.4 + 0.5 at most.
+        data = gate()
+        data["calibration_stats"].pop("per_label")
+        data["calibration_stats"].update(
+            emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
+            marginal_emitted_error=0.1, coverage=0.95)
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'coverage'"):
+            Gate.from_dict(data)
+        # Per bucket: names per_label and the label.
+        data = gate()
+        bucket = data["calibration_stats"]["per_label"]["A"]
+        bucket.update(emit_rate=0.5, selective_error=0.0, coverage=0.4)
+        data["calibration_stats"].pop("emit_rate")   # keep #66 out of the way
+        data["calibration_stats"].pop("abstain_rate")
+        data["calibration_stats"].pop("coverage")    # and #68
+        with self.assertRaisesRegex(ValueError, "'per_label' entry 'A' 'coverage'"):
+            Gate.from_dict(data)
+        code, out, err = self._cli(["inspect"], data)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'per_label'", err)
+        self.assertIn("'A'", err)
+        # Controls that still load.
+        controls = []
+        # coverage exactly at the floor and at the ceiling (and within
+        # 6-decimal rounding slack of them).
+        for coverage in (0.4, 0.9, 0.399999, 0.900001):
+            data = gate()
+            data["calibration_stats"].pop("per_label")
+            data["calibration_stats"].update(
+                emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
+                marginal_emitted_error=0.1, coverage=coverage)
+            controls.append(data)
+        # A bucket that emits nothing (null selective): only the ceiling
+        # applies, so any coverage loads.
+        data = gate()
+        data["calibration_stats"]["per_label"]["B"]["coverage"] = 0.0
+        data["calibration_stats"].pop("coverage")
+        controls.append(data)
+        # Stats or buckets missing any of coverage/emit_rate/selective_error.
+        for key in ("coverage", "emit_rate", "selective_error"):
+            data = gate()
+            data["calibration_stats"]["coverage"] = 0.5
+            data["calibration_stats"].pop("per_label")
+            data["calibration_stats"].pop(key)
+            if key == "emit_rate":
+                data["calibration_stats"].pop("abstain_rate")
+            if key == "selective_error":
+                data["calibration_stats"].pop("marginal_emitted_error")
+            controls.append(data)
+            data = gate()
+            data["calibration_stats"].pop("coverage")
+            bucket = data["calibration_stats"]["per_label"]["A"]
+            bucket["coverage"] = 0.3
+            bucket.pop(key)
+            data["calibration_stats"].pop("emit_rate")
+            data["calibration_stats"].pop("abstain_rate")
+            controls.append(data)
+        for data in controls:
+            Gate.from_dict(data)
+        # calibrate-written gates load (the real data sits on the bounds).
+        for seed in (1, 2, 3):
+            Gate.from_dict(json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
+
     def test_calibration_stats_contents_validated(self):
         cases = {
             "bogus key": {"bogus": 1},
@@ -1617,10 +1715,11 @@ class GateValidationTests(unittest.TestCase):
         self.assertIn("'calibration_stats'", err)
         self.assertIn("'marginal_emitted_error'", err)
         # Controls: consistent triple, abstain-everything null, and
-        # stats missing any of the three fields still load.
+        # stats missing any of the three fields still load. (coverage
+        # is moved with the triple so it stays inside the #71 bounds.)
         for upd in (
             dict(emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
-                 marginal_emitted_error=0.1),
+                 marginal_emitted_error=0.1, coverage=0.85),
             dict(emit_rate=0, abstain_rate=1, selective_error=None,
                  marginal_emitted_error=0),
         ):
@@ -1655,7 +1754,7 @@ class GateValidationTests(unittest.TestCase):
         # emit 0), and buckets missing either field, still load.
         for upd in (
             dict(emit_rate=0, selective_error=None),
-            dict(emit_rate=0.5, selective_error=0.2),
+            dict(emit_rate=0.5, selective_error=0.0),
         ):
             data = self._valid()
             data["calibration_stats"].pop("emit_rate", None)
@@ -1685,6 +1784,8 @@ class GateValidationTests(unittest.TestCase):
                 extra["n"] = 0
                 extra["emit_rate"] = 0.0
                 extra["selective_error"] = None
+            # Everything emitted correctly covers everything (#71 bounds).
+            stats["coverage"] = 1.0
             for bucket in buckets:
                 bucket["coverage"] = stats["coverage"]
             stats["emit_rate"] = 1.0
@@ -1722,11 +1823,14 @@ class GateValidationTests(unittest.TestCase):
             for extra in buckets[2:]:
                 extra["n"] = 0
                 extra["coverage"] = 0.0
+            # Every rate stays inside the #71 coverage bounds and the
+            # emit/selective reconciliations; only the n-weighted
+            # coverage disagrees with the top level.
             for bucket in buckets:
-                bucket["emit_rate"] = stats["emit_rate"]
-                bucket["selective_error"] = (
-                    None if stats["emit_rate"] == 0 else 0.0
-                )
+                bucket["emit_rate"] = 0.5
+                bucket["selective_error"] = 0.0
+            stats.update(emit_rate=0.5, abstain_rate=0.5, selective_error=0.0,
+                         marginal_emitted_error=0.0)
             stats["coverage"] = 1.0
             with self.assertRaisesRegex(ValueError, "per_label"):
                 Gate.from_dict(data)
@@ -1751,8 +1855,9 @@ class GateValidationTests(unittest.TestCase):
         buckets = list(stats["per_label"].values())
         if len(buckets) >= 2 and stats["selective_error"] is not None:
             # Buckets stay consistent with every other check; only the
-            # top-level selective_error claims more than they back.
-            claimed = round(stats["selective_error"] + 0.05, 6)
+            # top-level selective_error claims less than they back. (A
+            # higher claim would also push coverage over its #71 ceiling.)
+            claimed = round(stats["selective_error"] - 0.05, 6)
             stats["selective_error"] = claimed
             stats["marginal_emitted_error"] = round(claimed * stats["emit_rate"], 6)
             with self.assertRaisesRegex(ValueError, "per_label"):
@@ -1790,11 +1895,13 @@ class GateValidationTests(unittest.TestCase):
         stats = data["calibration_stats"]
         buckets = list(stats["per_label"].values())
         if len(buckets) == 2:
-            buckets[0].update(n=150, coverage=1.0, emit_rate=round(10 / 150, 6),
+            # coverage 0.9 everywhere fits every #71 bound, before and
+            # after the selective_error edit below.
+            buckets[0].update(n=150, coverage=0.9, emit_rate=round(10 / 150, 6),
                               selective_error=0.5)       # 10 emitted, 5 wrong
-            buckets[1].update(n=50, coverage=1.0, emit_rate=1.0,
+            buckets[1].update(n=50, coverage=0.9, emit_rate=1.0,
                               selective_error=0.1)       # 50 emitted, 5 wrong
-            stats.update(n=200, coverage=1.0, emit_rate=0.3, abstain_rate=0.7,
+            stats.update(n=200, coverage=0.9, emit_rate=0.3, abstain_rate=0.7,
                          selective_error=round(10 / 60, 6),
                          marginal_emitted_error=round(10 / 200, 6))
             Gate.from_dict(data)

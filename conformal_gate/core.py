@@ -167,6 +167,32 @@ def _quantiles(values, points=101):
     return out
 
 
+def _check_coverage_bounds(where, coverage, emit, selective, abstain):
+    """Reject a coverage that the emit numbers rule out (#71).
+
+    evaluate() counts a record as covered when its true label is in the
+    prediction set: every emitted-correct record is covered, no
+    emitted-wrong one is, and an abstained one may or may not be. So
+    emit * (1 - selective) <= coverage <= emit * (1 - selective) + abstain,
+    with the lower bound 0 when nothing emitted (selective null). Each
+    stored rate is rounded to 6 decimals, hence the slack.
+    """
+    floor = 0.0 if selective is None or emit == 0 else emit * (1 - selective)
+    ceiling = floor + abstain
+    if coverage < floor - _BOUND_SLACK or coverage > ceiling + _BOUND_SLACK:
+        raise ValueError(
+            f"gate field 'calibration_stats'{where} 'coverage' "
+            f"({coverage!r}) is outside what 'emit_rate' and "
+            f"'selective_error' allow: [{round(floor, 6)!r}, "
+            f"{round(ceiling, 6)!r}] (emitted-correct records are always "
+            "covered, emitted-wrong ones never)"
+        )
+
+
+# Three 6-decimal rounded rates feed each coverage bound.
+_BOUND_SLACK = 3e-6
+
+
 def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -278,6 +304,11 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     "'selective_error' * 'emit_rate', got "
                     f"{marginal!r} vs {selective!r} * {emit!r}"
                 )
+        if "coverage" in stats:
+            _check_coverage_bounds(
+                "", stats["coverage"], emit, selective,
+                stats.get("abstain_rate", 1 - emit),
+            )
     if "mean_prediction_set_size" in stats:
         size = stats["mean_prediction_set_size"]
         if (
@@ -341,6 +372,11 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     f"{label!r} 'selective_error' is {selective!r} "
                     "but 'emit_rate' is 0 "
                     "(undefined when nothing emitted)"
+                )
+            if "coverage" in bucket:
+                _check_coverage_bounds(
+                    f" 'per_label' entry {label!r}", bucket["coverage"],
+                    emit, selective, 1 - emit,
                 )
     # evaluate() groups calibration records by true label, so bucket
     # counts always sum to stats n; a missing label bucket is
