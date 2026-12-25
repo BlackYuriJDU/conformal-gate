@@ -1627,6 +1627,76 @@ class GateValidationTests(unittest.TestCase):
             Gate.from_dict(json.loads(json.dumps(
                 calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
 
+    def test_mean_prediction_set_size_checked_against_emit_bounds(self):
+        """#74: emitted records have set size 1 and abstained records have
+        set size 0 or [2, len(labels)], so emit <= mean <= emit + (1-emit)*k."""
+        def gate():
+            records = (
+                [{"probs": {"A": 0.95, "B": 0.05}, "label": "A"}] * 80
+                + [{"probs": {"A": 0.6, "B": 0.4}, "label": "B"}] * 20
+            )
+            data = json.loads(json.dumps(calibrate(records, alpha=0.2).to_dict()))
+            stats = data["calibration_stats"]
+            stats.pop("per_label", None)
+            stats.update(
+                emit_rate=0.8, abstain_rate=0.2,
+                selective_error=0.0, marginal_emitted_error=0.0,
+                coverage=1.0, mean_prediction_set_size=1.0,
+            )
+            return data
+
+        Gate.from_dict(gate())
+
+        # Below lower bound (emit_rate=0.8, mean=0.5).
+        low = gate()
+        low["calibration_stats"]["mean_prediction_set_size"] = 0.5
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'mean_prediction_set_size'"):
+            Gate.from_dict(low)
+        code, out, err = self._cli(["inspect"], low)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'mean_prediction_set_size'", err)
+
+        # Above upper bound (2 labels, emit_rate=0.8 -> ceiling 1.2, mean=1.9).
+        high = gate()
+        high["calibration_stats"]["mean_prediction_set_size"] = 1.9
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'mean_prediction_set_size'"):
+            Gate.from_dict(high)
+        code, out, err = self._cli(["inspect"], high)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'mean_prediction_set_size'", err)
+
+        # Controls: exact bounds (including emit=1/mean=1 and emit=0/mean=0),
+        # and stats missing either field.
+        for emit, mean in ((0.8, 0.8), (0.8, 1.2), (1.0, 1.0), (0.0, 0.0), (0.0, 2.0)):
+            data = gate()
+            stats = data["calibration_stats"]
+            stats.update(
+                emit_rate=emit,
+                abstain_rate=round(1.0 - emit, 6),
+                selective_error=None if emit == 0 else 0.0,
+                marginal_emitted_error=0.0,
+                coverage=emit,
+                mean_prediction_set_size=mean,
+            )
+            Gate.from_dict(data)
+
+        missing_emit = gate()
+        missing_emit["calibration_stats"].pop("emit_rate")
+        missing_emit["calibration_stats"].pop("abstain_rate")
+        missing_emit["calibration_stats"]["mean_prediction_set_size"] = 0.5
+        Gate.from_dict(missing_emit)
+
+        missing_mean = gate()
+        missing_mean["calibration_stats"].pop("mean_prediction_set_size")
+        Gate.from_dict(missing_mean)
+
+        # calibrate-written gates load.
+        for seed in (1, 2, 3):
+            Gate.from_dict(json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
+
     def test_calibration_stats_contents_validated(self):
         cases = {
             "bogus key": {"bogus": 1},
