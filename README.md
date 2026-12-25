@@ -318,7 +318,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-140 deterministic tests, stdlib only: quantile rank math (including the
+141 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing
