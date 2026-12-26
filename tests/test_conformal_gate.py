@@ -1862,6 +1862,8 @@ class GateValidationTests(unittest.TestCase):
             stats["abstain_rate"] = 0.0
             stats["selective_error"] = 0.0
             stats["marginal_emitted_error"] = 0.0
+            # emit_rate 1 forces mean set size 1 (#74 bounds).
+            stats["mean_prediction_set_size"] = 1.0
             with self.assertRaisesRegex(ValueError, "per_label"):
                 Gate.from_dict(data)
             code, out, err = self._cli(["inspect"], data)
