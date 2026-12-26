@@ -1591,6 +1591,9 @@ class GateValidationTests(unittest.TestCase):
         for coverage in (0.4, 0.9, 0.399999, 0.900001):
             data = gate()
             data["calibration_stats"].pop("per_label")
+            if coverage in (0.399999, 0.900001):
+                # No 'n': these are no count out of 100 (#76).
+                data["calibration_stats"].pop("n")
             data["calibration_stats"].update(
                 emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
                 marginal_emitted_error=0.1, coverage=coverage)
@@ -1626,6 +1629,63 @@ class GateValidationTests(unittest.TestCase):
         for seed in (1, 2, 3):
             Gate.from_dict(json.loads(json.dumps(
                 calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
+
+    def test_calibration_rates_checked_against_integer_counts(self):
+        """#76: with n present, every rate is round(count / n, 6) and the
+        mean set size round(total / n, 6) for integer counts."""
+        def gate():
+            # n=200, coverage 0.905, emit 0.745, mean set size 1.255.
+            data = json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=1), alpha=0.1).to_dict()))
+            data["calibration_stats"].pop("per_label")
+            return data
+
+        self.assertEqual(gate()["calibration_stats"]["coverage"], 0.905)  # precondition
+        impossible = {
+            # 0.904 * 200 = 180.8 covered records.
+            "coverage": lambda s: s.update(coverage=0.904),
+            # 1.254 * 200 = 250.8 total set size.
+            "mean_prediction_set_size": lambda s: s.update(mean_prediction_set_size=1.254),
+            "emit_rate": lambda s: (s.pop("abstain_rate"), s.pop("selective_error"),
+                                    s.pop("marginal_emitted_error"), s.pop("coverage"),
+                                    s.pop("mean_prediction_set_size"),
+                                    s.update(emit_rate=0.7451)),
+            "abstain_rate": lambda s: (s.pop("emit_rate"), s.update(abstain_rate=0.2551)),
+            "marginal_emitted_error": lambda s: (s.pop("selective_error"),
+                                                 s.update(marginal_emitted_error=0.0951)),
+        }
+        for key, mutate in impossible.items():
+            with self.subTest(key=key):
+                data = gate()
+                mutate(data["calibration_stats"])
+                with self.assertRaisesRegex(
+                        ValueError, f"'calibration_stats' '{key}' .*integer"):
+                    Gate.from_dict(data)
+                code, out, err = self._cli(["inspect"], data)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("'calibration_stats'", err)
+                self.assertIn(f"'{key}'", err)
+                self.assertIn("(200)", err)
+                # Without n, or without the field, it loads as before.
+                no_n = json.loads(json.dumps(data))
+                no_n["calibration_stats"].pop("n")
+                Gate.from_dict(no_n)
+                no_field = json.loads(json.dumps(data))
+                no_field["calibration_stats"].pop(key)
+                Gate.from_dict(no_field)
+
+        # Very large n: several counts round to the same 6-decimal rate,
+        # so nothing is claimed and the gate loads.
+        data = gate()
+        data["n_calibration"] = data["calibration_stats"]["n"] = 3_000_001
+        data["calibration_stats"].update(coverage=0.904, mean_prediction_set_size=1.254)
+        Gate.from_dict(data)
+
+        # calibrate-written gates load, per_label included.
+        for seed in (1, 2, 3):
+            for n in (50, 199, 200):
+                Gate.from_dict(json.loads(json.dumps(
+                    calibrate(simulated_judge_records(n, seed=seed), alpha=0.1).to_dict())))
 
     def test_mean_prediction_set_size_checked_against_emit_bounds(self):
         """#74: emitted records have set size 1 and abstained records have
@@ -1757,8 +1817,10 @@ class GateValidationTests(unittest.TestCase):
         for mutate in (
             lambda s: s.pop("abstain_rate"),
             lambda s: s.pop("emit_rate"),
-            lambda s: (s.pop("per_label", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
-                           selective_error=0.0, marginal_emitted_error=0.0)),
+            # No 'n': 0.333333 is no count out of 200 (#76).
+            lambda s: (s.pop("per_label", None), s.pop("n", None),
+                       s.update(emit_rate=0.333333, abstain_rate=0.666667,
+                                selective_error=0.0, marginal_emitted_error=0.0)),
         ):
             data = self._valid()
             mutate(data["calibration_stats"])
@@ -1950,6 +2012,9 @@ class GateValidationTests(unittest.TestCase):
             ):
                 ctrl = json.loads(json.dumps(data))
                 mutate(ctrl)
+                # The claimed marginal_emitted_error is no count out of
+                # n (#76); without n these controls test only #69.
+                ctrl["calibration_stats"].pop("n")
                 Gate.from_dict(ctrl)
         # Control: a bucket that emits nothing (null selective_error)
         # does not count, and the rest still reconcile.

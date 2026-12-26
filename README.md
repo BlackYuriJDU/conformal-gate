@@ -286,6 +286,13 @@ When both `mean_prediction_set_size` and `emit_rate` are present,
 within 6-decimal rounding slack, because emitted records always have set
 size 1 and abstained records have set size 0 or at least 2 (at most
 `len(labels)`).
+When the stats carry `n`, each of `coverage`, `emit_rate`,
+`abstain_rate` and `marginal_emitted_error` must be some integer count
+in `[0, n]` divided by `n` and rounded to 6 decimals, and
+`mean_prediction_set_size` some integer total in `[0, n * len(labels)]`
+divided by `n`, since that is how `evaluate()` writes them. When `n` is
+so large that several counts round to the same value, nothing is
+claimed.
 
 ## How it works
 

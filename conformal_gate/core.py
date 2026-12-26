@@ -492,6 +492,46 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                         f"'selective_error' ({stats['selective_error']!r})"
                     )
 
+    # evaluate() writes each rate as round(count / n, 6) for an
+    # integer count and mean_prediction_set_size as
+    # round(set_size_total / n, 6) for an integer total, so with n
+    # present a value no integer count rounds to is a hand-edit. When
+    # several counts fit (very large n), nothing is claimed.
+    if "n" in stats:
+        for key in rate_keys:
+            if key in stats and _counts_fitting(
+                stats["n"], stats[key], stats["n"]
+            ) == 0:
+                raise ValueError(
+                    f"gate field 'calibration_stats' {key!r} "
+                    f"({stats[key]!r}) is not any integer count out of "
+                    f"'n' ({stats['n']!r}) rounded to 6 decimals"
+                )
+        if "mean_prediction_set_size" in stats:
+            size = stats["mean_prediction_set_size"]
+            upper = stats["n"] * len(labels)
+            if _counts_fitting(stats["n"], size, upper) == 0:
+                raise ValueError(
+                    "gate field 'calibration_stats' "
+                    f"'mean_prediction_set_size' ({size!r}) is not any "
+                    f"integer set-size total in [0, {upper}] over 'n' "
+                    f"({stats['n']!r}) rounded to 6 decimals"
+                )
+
+
+def _counts_fitting(denominator, value, upper):
+    """How many integer counts c in [0, upper] have round(c / denominator, 6) == value.
+
+    Only the counts next to denominator * value can round back to it;
+    below a million records that is at most one. 0 means the value is
+    impossible at this denominator; more than 1 means it is ambiguous.
+    """
+    guess = round(denominator * value)
+    return sum(
+        1 for count in (guess - 1, guess, guess + 1)
+        if 0 <= count <= upper and round(count / denominator, 6) == value
+    )
+
 
 def _count_from_rate(total, rate):
     """The one integer count c with round(c / total, 6) == rate, else None.

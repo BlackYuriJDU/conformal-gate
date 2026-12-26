@@ -3,6 +3,18 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `calibration_stats` with `n` present where
+  `coverage`, `emit_rate`, `abstain_rate` or `marginal_emitted_error`
+  is no integer count in `[0, n]` over `n` rounded to 6 decimals, or
+  `mean_prediction_set_size` no integer total in `[0, n * len(labels)]`
+  over `n`, naming `calibration_stats` and the field. The CLI exits 1
+  with nothing on stdout. Calibrate-written gates, stats without `n` or
+  without the field, and very large `n` where several counts fit still
+  load. Closes #76.
+
 ## [0.22.30] - 2026-12-25
 
 ### Fixed
