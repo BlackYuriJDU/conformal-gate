@@ -319,6 +319,19 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                 "gate field 'calibration_stats' 'mean_prediction_set_size' "
                 f"must be a number in [0, {len(labels)}], got {size!r}"
             )
+        if "emit_rate" in stats:
+            emit = stats["emit_rate"]
+            floor = emit
+            ceiling = emit + (1 - emit) * len(labels)
+            slack = max(_BOUND_SLACK, (len(labels) + 1) * 1e-6)
+            if size < floor - slack or size > ceiling + slack:
+                raise ValueError(
+                    "gate field 'calibration_stats' "
+                    "'mean_prediction_set_size' "
+                    f"({size!r}) is outside what 'emit_rate' allows: "
+                    f"[{round(floor, 6)!r}, {round(ceiling, 6)!r}] "
+                    "(emitted records always have set size 1)"
+                )
     per_label = stats.get("per_label", {})
     if not isinstance(per_label, dict):
         raise ValueError(

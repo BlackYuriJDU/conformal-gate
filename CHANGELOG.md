@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `calibration_stats` where both
+  `mean_prediction_set_size` and `emit_rate` are present and
+  `mean_prediction_set_size` lies outside
+  `emit_rate <= mean_prediction_set_size <= emit_rate + (1 - emit_rate) * len(labels)`
+  beyond 6-decimal rounding slack, naming `calibration_stats` and
+  `mean_prediction_set_size`. The CLI exits 1 with nothing on stdout.
+  Calibrate-written gates, means at either bound (including `emit_rate`
+  1 with mean 1 and `emit_rate` 0 with mean 0), and stats missing either
+  field still load. Closes #74.
+
 ## [0.22.29] - 2026-12-24
 
 ### Fixed

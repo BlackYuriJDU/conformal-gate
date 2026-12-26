@@ -280,6 +280,12 @@ no emitted-wrong one is, so
 (lower bound 0 when nothing emitted), within 6-decimal rounding
 slack, at the top level and per bucket (bucket abstain is
 `1 - emit_rate`); it is checked only when all three fields are present.
+When both `mean_prediction_set_size` and `emit_rate` are present,
+`mean_prediction_set_size` must also fit
+`emit_rate <= mean_prediction_set_size <= emit_rate + (1 - emit_rate) * len(labels)`
+within 6-decimal rounding slack, because emitted records always have set
+size 1 and abstained records have set size 0 or at least 2 (at most
+`len(labels)`).
 
 ## How it works
 
