@@ -1591,6 +1591,7 @@ class GateValidationTests(unittest.TestCase):
         for coverage in (0.4, 0.9, 0.399999, 0.900001):
             data = gate()
             data["calibration_stats"].pop("per_label")
+            data["calibration_stats"].pop("n", None)  # slack values are not integer counts at n=100 (#76)
             data["calibration_stats"].update(
                 emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
                 marginal_emitted_error=0.1, coverage=coverage)
@@ -1807,7 +1808,7 @@ class GateValidationTests(unittest.TestCase):
         for mutate in (
             lambda s: s.pop("abstain_rate"),
             lambda s: s.pop("emit_rate"),
-            lambda s: (s.pop("per_label", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
+            lambda s: (s.pop("per_label", None), s.pop("n", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
                            selective_error=0.0, marginal_emitted_error=0.0)),
         ):
             data = self._valid()
@@ -1982,6 +1983,7 @@ class GateValidationTests(unittest.TestCase):
             claimed = round(stats["selective_error"] - 0.05, 6)
             stats["selective_error"] = claimed
             stats["marginal_emitted_error"] = round(claimed * stats["emit_rate"], 6)
+            stats.pop("n", None)  # claimed rates are not integer counts at n (#76)
             with self.assertRaisesRegex(ValueError, "per_label"):
                 Gate.from_dict(data)
             code, out, err = self._cli(["inspect"], data)
