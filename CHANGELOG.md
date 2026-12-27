@@ -3,6 +3,19 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now applies the integer-count check from #76 to
+  `per_label` buckets that carry `n` (below `1_000_000`): `coverage`
+  and `emit_rate` must match an integer count in `[0, n]` rounded to 6
+  decimals, and non-null `selective_error` (when `emit_rate` is present
+  and resolves to a unique emitted count) must match an integer count in
+  `[0, emitted]`. Errors name `calibration_stats`, `per_label`, the
+  label, and the field; the CLI exits 1 with empty stdout.
+  Calibrate-written gates, buckets without `n`, null `selective_error`,
+  and large bucket `n` still load. Closes #78.
+
 ## [0.22.31] - 2026-12-26
 
 ### Fixed

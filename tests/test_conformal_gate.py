@@ -1748,6 +1748,76 @@ class GateValidationTests(unittest.TestCase):
             Gate.from_dict(json.loads(json.dumps(
                 calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
 
+    def test_per_label_rates_checked_against_integer_counts(self):
+        """#78: per_label bucket rates must match integer counts at bucket n."""
+        def gate():
+            records = (
+                [{"probs": {"A": 0.95, "B": 0.05}, "label": "A"}] * 20
+                + [{"probs": {"A": 0.6, "B": 0.4}, "label": "B"}] * 20
+            )
+            data = json.loads(json.dumps(calibrate(records, alpha=0.1).to_dict()))
+            # Use clean synthetic buckets (total n=40) with top-level rates
+            # dropped so only the per_label integer-count check fires.
+            stats = data["calibration_stats"]
+            for key in ("coverage", "emit_rate", "abstain_rate",
+                        "selective_error", "marginal_emitted_error",
+                        "mean_prediction_set_size"):
+                stats.pop(key, None)
+            stats["per_label"] = {
+                "A": {"n": 20, "coverage": 0.9, "emit_rate": 0.5, "selective_error": 0.0},
+                "B": {"n": 20, "coverage": 0.9, "emit_rate": 0.5, "selective_error": 0.0},
+            }
+            return data
+
+        Gate.from_dict(gate())
+
+        # Impossible coverage at bucket n=20 (0.904 * 20 = 18.08).
+        bad_cov = gate()
+        bad_cov["calibration_stats"]["per_label"]["B"]["coverage"] = 0.904
+        with self.assertRaisesRegex(ValueError, "'per_label' entry 'B' 'coverage'"):
+            Gate.from_dict(bad_cov)
+        code, out, err = self._cli(["inspect"], bad_cov)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'per_label'", err)
+        self.assertIn("'B'", err)
+        self.assertIn("'coverage'", err)
+
+        # Impossible selective_error at bucket emitted=10 (0.25 * 10 = 2.5).
+        bad_sel = gate()
+        bad_sel["calibration_stats"]["per_label"]["B"].update(
+            selective_error=0.25, coverage=0.7,
+        )
+        with self.assertRaisesRegex(ValueError, "'per_label' entry 'B' 'selective_error'"):
+            Gate.from_dict(bad_sel)
+
+        # Control: bucket without n loads with arbitrary 6-decimal rate.
+        no_n = gate()
+        no_n["calibration_stats"]["per_label"]["B"].pop("n")
+        no_n["calibration_stats"]["per_label"]["B"]["coverage"] = 0.904
+        Gate.from_dict(no_n)
+
+        # Control: null selective_error when emit_rate == 0 loads.
+        null_sel = gate()
+        null_sel["calibration_stats"]["per_label"]["B"].update(
+            emit_rate=0.0, selective_error=None, coverage=0.5,
+        )
+        Gate.from_dict(null_sel)
+
+        # Control: large bucket n (>= 1_000_000) is not falsely rejected.
+        large = gate()
+        large["n_calibration"] = 1_000_020
+        large["calibration_stats"]["n"] = 1_000_020
+        large["calibration_stats"]["per_label"]["B"].update(
+            n=1_000_000, coverage=0.904001, emit_rate=0.5, selective_error=0.0,
+        )
+        Gate.from_dict(large)
+
+        # Control: calibrate-written gates round-trip.
+        for seed in (1, 2, 3):
+            Gate.from_dict(json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
+
     def test_calibration_stats_contents_validated(self):
         cases = {
             "bogus key": {"bogus": 1},
