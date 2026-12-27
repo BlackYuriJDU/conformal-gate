@@ -3,7 +3,7 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
-## [Unreleased]
+## [0.22.31] - 2026-12-26
 
 ### Fixed
 - Gate loading now rejects `calibration_stats` where `n` is present (and
