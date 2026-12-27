@@ -1591,6 +1591,7 @@ class GateValidationTests(unittest.TestCase):
         for coverage in (0.4, 0.9, 0.399999, 0.900001):
             data = gate()
             data["calibration_stats"].pop("per_label")
+            data["calibration_stats"].pop("n", None)  # slack values are not integer counts at n=100 (#76)
             data["calibration_stats"].update(
                 emit_rate=0.5, abstain_rate=0.5, selective_error=0.2,
                 marginal_emitted_error=0.1, coverage=coverage)
@@ -1697,6 +1698,56 @@ class GateValidationTests(unittest.TestCase):
             Gate.from_dict(json.loads(json.dumps(
                 calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
 
+    def test_rates_checked_against_integer_counts(self):
+        """#76: rates must correspond to an integer count at stated n."""
+        def gate():
+            data = json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=1), alpha=0.1).to_dict()
+            ))
+            data["calibration_stats"].pop("per_label", None)
+            return data
+
+        Gate.from_dict(gate())
+
+        # Impossible coverage at n=200 (0.904 * 200 = 180.8).
+        bad_cov = gate()
+        bad_cov["calibration_stats"]["coverage"] = 0.904
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'coverage'"):
+            Gate.from_dict(bad_cov)
+        code, out, err = self._cli(["inspect"], bad_cov)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'coverage'", err)
+
+        # Impossible mean_prediction_set_size at n=200 (1.254 * 200 = 250.8).
+        bad_mean = gate()
+        bad_mean["calibration_stats"]["mean_prediction_set_size"] = 1.254
+        with self.assertRaisesRegex(ValueError, "'calibration_stats' 'mean_prediction_set_size'"):
+            Gate.from_dict(bad_mean)
+        code, out, err = self._cli(["inspect"], bad_mean)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("'calibration_stats'", err)
+        self.assertIn("'mean_prediction_set_size'", err)
+
+        # Control: stats without n load even with arbitrary 6-decimal rates.
+        no_n = gate()
+        no_n["calibration_stats"].pop("n")
+        no_n["calibration_stats"]["coverage"] = 0.904
+        no_n["calibration_stats"]["mean_prediction_set_size"] = 1.254
+        Gate.from_dict(no_n)
+
+        # Control: large n (>= 1_000_000) is not falsely rejected.
+        large = gate()
+        large["n_calibration"] = 1_000_000
+        large["calibration_stats"]["n"] = 1_000_000
+        large["calibration_stats"]["coverage"] = 0.904001
+        Gate.from_dict(large)
+
+        # Control: calibrate-written gates round-trip.
+        for seed in (1, 2, 3):
+            Gate.from_dict(json.loads(json.dumps(
+                calibrate(simulated_judge_records(200, seed=seed), alpha=0.1).to_dict())))
+
     def test_calibration_stats_contents_validated(self):
         cases = {
             "bogus key": {"bogus": 1},
@@ -1757,7 +1808,7 @@ class GateValidationTests(unittest.TestCase):
         for mutate in (
             lambda s: s.pop("abstain_rate"),
             lambda s: s.pop("emit_rate"),
-            lambda s: (s.pop("per_label", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
+            lambda s: (s.pop("per_label", None), s.pop("n", None), s.update(emit_rate=0.333333, abstain_rate=0.666667,
                            selective_error=0.0, marginal_emitted_error=0.0)),
         ):
             data = self._valid()
@@ -1932,6 +1983,7 @@ class GateValidationTests(unittest.TestCase):
             claimed = round(stats["selective_error"] - 0.05, 6)
             stats["selective_error"] = claimed
             stats["marginal_emitted_error"] = round(claimed * stats["emit_rate"], 6)
+            stats.pop("n", None)  # claimed rates are not integer counts at n (#76)
             with self.assertRaisesRegex(ValueError, "per_label"):
                 Gate.from_dict(data)
             code, out, err = self._cli(["inspect"], data)
