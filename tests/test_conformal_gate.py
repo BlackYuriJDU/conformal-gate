@@ -1855,6 +1855,10 @@ class GateValidationTests(unittest.TestCase):
         data = self._valid()
         bucket = next(iter(data["calibration_stats"]["per_label"].values()))
         bucket["n"] = 999
+        # Drop the bucket rates: at n=999 they are not integer counts
+        # (#78) and would fire before the counts-sum check (#62).
+        for key in ("coverage", "emit_rate", "selective_error"):
+            bucket.pop(key, None)
         with self.assertRaisesRegex(ValueError, "'per_label' counts"):
             Gate.from_dict(data)
         code, out, err = self._cli(["inspect"], data)
@@ -1945,12 +1949,15 @@ class GateValidationTests(unittest.TestCase):
         # emit 0), and buckets missing either field, still load.
         for upd in (
             dict(emit_rate=0, selective_error=None),
-            dict(emit_rate=0.5, selective_error=0.0),
+            dict(selective_error=0.0),
         ):
             data = self._valid()
             data["calibration_stats"].pop("emit_rate", None)
             bucket = next(
                 iter(data["calibration_stats"]["per_label"].values()))
+            if "emit_rate" not in upd:
+                # Half the bucket, as an exact integer count (#78).
+                upd = dict(upd, emit_rate=round(round(bucket["n"] / 2) / bucket["n"], 6))
             bucket.update(upd)
             Gate.from_dict(data)
         for key in ("selective_error", "emit_rate"):
