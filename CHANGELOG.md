@@ -3,7 +3,7 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
-## [Unreleased]
+## [0.22.32] - 2026-12-27
 
 ### Fixed
 - Gate loading now applies the integer-count check from #76 to
