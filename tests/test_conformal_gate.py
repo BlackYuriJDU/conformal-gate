@@ -3,6 +3,7 @@ import io
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1371,6 +1372,54 @@ class GateValidationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
         self.assertIn("'calibration_top_prob_mean'", err)
+
+    def test_bad_warnings_entries_rejected(self):
+        # calibrate never writes empty, padded or duplicate warnings, so
+        # a gate carrying one was hand-edited or corrupted.
+        cases = (
+            ([""], "'warnings' entry 0 must be a non-empty, unpadded string, got ''"),
+            (["  "], "'warnings' entry 0 must be a non-empty, unpadded string, got '  '"),
+            ([" x "], "'warnings' entry 0 must be a non-empty, unpadded string, got ' x '"),
+            (["ok", "x "], "'warnings' entry 1 must be a non-empty, unpadded string, got 'x '"),
+            (["x", "x"], "'warnings' contains duplicate warning 'x'"),
+            (["x", "y", "x"], "'warnings' contains duplicate warning 'x'"),
+        )
+        for warnings, message in cases:
+            data = self._valid()
+            data["warnings"] = warnings
+            with self.subTest(warnings=warnings):
+                with self.assertRaisesRegex(ValueError, re.escape(message)):
+                    Gate.from_dict(data)
+        # Non-string entries keep their existing error.
+        data = self._valid()
+        data["warnings"] = [1]
+        with self.assertRaisesRegex(ValueError, "'warnings' entries must be strings, got 1"):
+            Gate.from_dict(data)
+        # Safe controls: an empty list, a missing field, and distinct
+        # unpadded entries load.
+        for warnings in ([], None, ["x", "y"]):
+            data = self._valid()
+            if warnings is None:
+                data.pop("warnings", None)
+            else:
+                data["warnings"] = warnings
+            with self.subTest(warnings=warnings):
+                self.assertEqual(Gate.from_dict(data).warnings, warnings or [])
+        # A calibrate-written gate with real warnings round-trips unchanged.
+        gate = calibrate([{"score": 0.9, "correct": True}] * 5)
+        written = gate.to_dict()
+        self.assertTrue(written["warnings"])
+        self.assertEqual(Gate.from_dict(json.loads(json.dumps(written))).to_dict(), written)
+
+    def test_cli_bad_warnings_gate_exits_1_with_empty_stdout(self):
+        for warnings in ([" x "], ["x", "x"]):
+            data = self._valid()
+            data["warnings"] = warnings
+            with self.subTest(warnings=warnings):
+                code, out, err = self._cli(["decide", "--score", "0.97"], data)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "")
+                self.assertIn("'warnings'", err)
 
     def test_cli_qhat_out_of_range_exits_1_with_empty_stdout(self):
         data = self._valid()

@@ -261,7 +261,8 @@ must be `null` (or absent) when `qhat` is `null`; a mismatched `tau`
 is rejected on load instead of being silently ignored. Unknown
 top-level fields are rejected on load too, naming the offending
 key(s): `calibrate` never writes them, so an extra key means a
-hand-edited or corrupted gate. The weighted-only fields
+hand-edited or corrupted gate. `warnings` entries must be non-empty,
+unpadded strings with no duplicates, like `labels`. The weighted-only fields
 (`weighted_scores`, `calibration_weights`) are known only on `/3`;
 a `/1` or `/2` gate carrying them is rejected as unknown-for-format.
 The in-sample `calibration_stats` block is validated the same way:
@@ -331,7 +332,7 @@ any of those authors.
 python -m unittest discover -s tests
 ```
 
-142 deterministic tests, stdlib only: quantile rank math (including the
+146 deterministic tests, stdlib only: quantile rank math (including the
 too-small-calibration infinite threshold), emit/abstain in both modes
 with paired safe controls, hand-checked evaluation metrics, held-out
 coverage tracking alpha on seeded simulated data, shift warning firing

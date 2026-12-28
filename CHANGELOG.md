@@ -3,6 +3,17 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects `warnings` entries that are empty,
+  whitespace-only or whitespace-padded, and duplicate entries, mirroring
+  the `labels` checks: errors name `warnings` and the offending entry,
+  and the CLI exits 1 with empty stdout. Calibrate-written gates
+  (including ones with real warnings), an empty `warnings` list and a
+  missing `warnings` field still load; non-string entries keep their
+  existing error. Closes #80.
+
 ## [0.22.32] - 2026-12-27
 
 ### Fixed

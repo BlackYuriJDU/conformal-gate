@@ -719,9 +719,20 @@ def _validate_gate_fields(data):
         )
     if not isinstance(data.get("warnings", []), list):
         raise ValueError("gate field 'warnings' must be a list")
-    for warning in data.get("warnings", []):
+    seen_warnings = set()
+    for index, warning in enumerate(data.get("warnings", [])):
         if not isinstance(warning, str):
             raise ValueError(f"gate field 'warnings' entries must be strings, got {warning!r}")
+        if not warning or warning != warning.strip():
+            # calibrate never writes empty or padded warnings, so one
+            # here is a hand-edit, the same as a padded label.
+            raise ValueError(
+                f"gate field 'warnings' entry {index} must be a non-empty, "
+                f"unpadded string, got {warning!r}"
+            )
+        if warning in seen_warnings:
+            raise ValueError(f"gate field 'warnings' contains duplicate warning {warning!r}")
+        seen_warnings.add(warning)
     for key in ("calibration_stats", "per_label_qhat", "per_label_n"):
         if not isinstance(data.get(key, {}), dict):
             raise ValueError(f"gate field {key!r} must be an object")
