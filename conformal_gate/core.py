@@ -409,6 +409,32 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     f" 'per_label' entry {label!r}", bucket["coverage"],
                     emit, selective, 1 - emit,
                 )
+        if "n" in bucket:
+            bucket_n = bucket["n"]
+            if 0 < bucket_n < 1_000_000:
+                for key in ("coverage", "emit_rate"):
+                    if key in bucket and not _has_integer_count(bucket_n, bucket_n, bucket[key]):
+                        raise ValueError(
+                            "gate field 'calibration_stats' 'per_label' entry "
+                            f"{label!r} '{key}' ({bucket[key]!r}) does not "
+                            f"correspond to any integer count at n={bucket_n}"
+                        )
+                if (
+                    "selective_error" in bucket
+                    and bucket["selective_error"] is not None
+                    and "emit_rate" in bucket
+                ):
+                    emitted = _count_from_rate(bucket_n, bucket["emit_rate"])
+                    if emitted is not None and not _has_integer_count(
+                        emitted, emitted, bucket["selective_error"]
+                    ):
+                        raise ValueError(
+                            "gate field 'calibration_stats' 'per_label' entry "
+                            f"{label!r} 'selective_error' "
+                            f"({bucket['selective_error']!r}) does not "
+                            f"correspond to any integer count at "
+                            f"emitted={emitted}"
+                        )
     # evaluate() groups calibration records by true label, so bucket
     # counts always sum to stats n; a missing label bucket is
     # legitimate (score mode may carry only "correct"), the sum is

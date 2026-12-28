@@ -289,7 +289,10 @@ size 1 and abstained records have set size 0 or at least 2 (at most
 `emit_rate`, `abstain_rate`, and `marginal_emitted_error` must each match
 an integer count in `[0, n]` rounded to 6 decimals, and
 `mean_prediction_set_size` must match an integer total in
-`[0, n * len(labels)]`.
+`[0, n * len(labels)]`. The same integer-count check runs for each
+`per_label` bucket that includes `n` (below `1_000_000`): `coverage` and
+`emit_rate` against `[0, n]`, and non-null `selective_error` against the
+bucket's emitted count when `emit_rate` is also present.
 
 ## How it works
 
